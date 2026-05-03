@@ -65,12 +65,18 @@ src/main/resources/
 
 src/test/java/com/mozi/backend/  # 테스트 (운영 코드와 동일 패키지 구조)
 
-seed-data/                     # 크롤링 원본 데이터 (gitignore 또는 별도 관리)
+seed-data/
 └── welfare-crawled/
-    ├── central.json           # 복지로 - 중앙부처
-    ├── local.json             # 복지로 - 지자체
-    ├── private.json           # 복지로 - 민간
-    └── seoul.json             # 서울복지포털
+    ├── full/                  #데이터 원본 
+    │   ├── central.json  #크기 :257KB
+    │   ├── local.json    #크기 :1.9MB  
+    │   ├── private.json  #크기 :51KB
+    │   └── seoul.json    #크기 :23KB
+    └── samples/               #원본 데이터 중 10건
+        ├── central-sample.json      
+        ├── local-sample.json
+        ├── private-sample.json
+        └── seoul-sample.json
 
 docs/
 ├── PRD.md                     # 제품 명세
@@ -221,10 +227,12 @@ docs/
 ---
 
 ## 11. 시드 데이터 위치
-- 크롤링 원본 데이터: `seed-data/welfare-crawled/`
+- 원본 데이터: `seed-data/welfare-crawled/full`
   - `central.json` — 복지로 중앙부처
   - `local.json` — 복지로 지자체
   - `private.json` — 복지로 민간
-  - `seoul.json` — 서울복지포털 (**스키마가 위 3개와 다름**)
+  - `seoul.json` — 서울복지포털 (**스키마가 위 3개와 일부 다름**)
+- 샘플 데이터: `seed-data/welfare-crawled/samples/` (원본 데이터 내용 중 10건)
+- 코드 작성 시: 샘플로 스키마 파악 → 적재 코드는 원본 폴더
 - 시드 적재 스크립트: Phase 2에서 `src/main/resources/db/seed/` 또는 `BootstrapRunner` 클래스로 작성
 - 가짜 사용자 시드: 5~10명, Phase 2에서 함께 생성 (다양한 프로필 조건 커버)

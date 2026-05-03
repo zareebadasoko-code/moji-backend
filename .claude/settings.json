@@ -42,7 +42,9 @@
 
       "Bash(git push * --force)",
       "Edit(src/main/resources/application-prod.yml)",
-      "Edit(**/secret/**)"
+      "Edit(**/secret/**)",
+
+      "mcp__computer-use__*"
     ]
   }
 }

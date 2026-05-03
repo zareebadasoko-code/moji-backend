@@ -246,3 +246,182 @@ erDiagram
   - 옵션 A: 저장 안 함 (단순, MVP 적합) — 챗봇 서버가 자체 보관
   - 옵션 B: 저장 (대화 재개/분석 가능) — `ChatLog`, `ChatMessage` 엔티티 추가
 - **권장: 옵션 A (MVP는 단순화, 옵션 B는 v2)**
+
+---
+
+## 📐 4. To-Be ERD 최종안
+
+> Phase 0 종료 시점의 확정안. 본 ERD를 기준으로 Phase 2 엔티티 구현이 진행된다.
+
+### 4-1. 다이어그램 (Mermaid)
+
+```mermaid
+erDiagram
+    USER ||--|| USER_PROFILE : has
+    USER ||--o{ BOOKMARK : owns
+    WELFARE_COMMON ||--o{ BOOKMARK : "is bookmarked"
+    WELFARE_COMMON ||--o| WELFARE_CENTRAL : "extends (JOINED)"
+    WELFARE_COMMON ||--o| WELFARE_LOCAL   : "extends (JOINED)"
+    WELFARE_COMMON ||--o| WELFARE_PRIVATE : "extends (JOINED)"
+    WELFARE_COMMON ||--o| WELFARE_SEOUL   : "extends (JOINED)"
+    WELFARE_COMMON ||--o{ WELFARE_CATEGORY : "tagged with"
+    CATEGORY       ||--o{ WELFARE_CATEGORY : "applied to"
+
+    USER {
+        BIGINT id PK "AUTO_INCREMENT"
+        VARCHAR(255) email UK "NOT NULL, unique"
+        VARCHAR(100) password "BCrypt hash, NOT NULL"
+        VARCHAR(20) role "ENUM(USER, ADMIN), DEFAULT USER"
+        DATETIME created_at
+        DATETIME updated_at
+    }
+
+    USER_PROFILE {
+        BIGINT id PK
+        BIGINT user_id FK "UK, 1:1 with USER"
+        DATE birth_date
+        VARCHAR(10) gender "M / F / NONE"
+        VARCHAR(20) sido
+        VARCHAR(40) sigungu
+        VARCHAR(30) income_type
+        VARCHAR(30) household_type
+        BOOLEAN is_living_alone
+        BOOLEAN is_disabled
+        BOOLEAN is_single_parent_grandparent
+        BOOLEAN is_multi_child
+        BOOLEAN is_multicultural_north_defector
+        BOOLEAN is_veteran
+        DATETIME created_at
+        DATETIME updated_at
+    }
+
+    WELFARE_COMMON {
+        VARCHAR(12) id PK "자연키: WLF / BOK / SEL prefix"
+        VARCHAR(200) title
+        TEXT summary
+        VARCHAR(20) welfare_type "ENUM(CENTRAL,LOCAL,PRIVATE,SEOUL), INDEX"
+        TEXT organization_name
+        LONGTEXT target_audience
+        LONGTEXT application_method
+        DATETIME created_at
+        DATETIME updated_at
+    }
+
+    WELFARE_CENTRAL {
+        VARCHAR(12) id PK,FK
+        YEAR support_year
+        TEXT support_type
+        LONGTEXT selection_criteria
+        LONGTEXT support_details
+        VARCHAR(50) contact_number
+        VARCHAR(500) detail_url
+        VARCHAR(100) support_cycle
+        TEXT process_steps
+    }
+
+    WELFARE_LOCAL {
+        VARCHAR(12) id PK,FK
+        VARCHAR(100) region_name "INDEX"
+        YEAR support_year
+        TEXT support_type
+        LONGTEXT selection_criteria
+        LONGTEXT support_details
+        VARCHAR(100) contact
+        VARCHAR(500) detail_url
+        VARCHAR(100) support_cycle
+    }
+
+    WELFARE_PRIVATE {
+        VARCHAR(12) id PK,FK
+        DATE start_date
+        DATE end_date
+        LONGTEXT support_details
+        VARCHAR(50) contact_number
+        VARCHAR(500) detail_url
+        VARCHAR(255) contact_email
+        TEXT required_documents
+    }
+
+    WELFARE_SEOUL {
+        VARCHAR(12) id PK,FK
+        TEXT support_type
+        VARCHAR(50) contact_number
+        LONGTEXT detail_content
+        VARCHAR(100) support_cycle
+        TEXT required_documents
+    }
+
+    CATEGORY {
+        BIGINT id PK
+        VARCHAR(50) code UK "예: THEME_PROTECT_CARE / STATUS_DISABLED"
+        VARCHAR(50) name "보호·돌봄, 장애인 등"
+        VARCHAR(20) type "ENUM(THEME, STATUS)"
+    }
+
+    WELFARE_CATEGORY {
+        BIGINT id PK
+        VARCHAR(12) welfare_id FK "INDEX"
+        BIGINT category_id FK "INDEX"
+    }
+
+    BOOKMARK {
+        BIGINT id PK
+        BIGINT user_id FK "INDEX"
+        VARCHAR(12) welfare_id FK
+        DATETIME created_at
+    }
+```
+
+### 4-2. 핵심 설계 노트
+
+#### (A) ID 정책
+- **대리키 (`BIGINT AUTO_INCREMENT`)**: `USER`, `USER_PROFILE`, `CATEGORY`, `WELFARE_CATEGORY`, `BOOKMARK`
+- **자연키 (`VARCHAR(12)`)**: `WELFARE_COMMON` 및 4개 자식 — 크롤링 데이터의 원본 ID(`WLF...`, `BOK...`, `SEL...`)를 그대로 사용한다. 출처별 prefix가 있어 추적성도 확보됨.
+
+#### (B) 상속 매핑
+- 전략: `@Inheritance(strategy = InheritanceType.JOINED)`
+- 구분 컬럼: `welfare_type` (Java enum `WelfareType { CENTRAL, LOCAL, PRIVATE, SEOUL }` → `@Enumerated(EnumType.STRING)`)
+- 4개 자식 모두 별도 테이블로 유지 (서울 데이터 통합 금지 — 본 문서 3-2 참고)
+
+#### (C) 컬럼명 통합 규칙 (출처별 차이 흡수)
+- 복지로 원본 키: `interest_theme_code`, `household_status_code`
+- 서울 원본 키: `INTRS_THEMA_CD`, `FMLY_CIRC_CD`
+- **DB**: `interest_theme_code` / `household_status_code` (snake_case)
+- **Java**: `interestThemeCode` / `householdStatusCode` (camelCase)
+- 단, 위 두 컬럼은 **엔티티에 직접 두지 않는다** — 시드 어댑터(Phase 2)가 콤마 분리 텍스트를 파싱해 `Category` + `WelfareCategory`로 정규화한다.
+- 시드 어댑터는 출처별로 분리:
+  - 복지로용 어댑터: `interest_theme_code` / `household_status_code` → Category lookup
+  - 서울용 어댑터: `INTRS_THEMA_CD` / `FMLY_CIRC_CD` → 동일 Category lookup (코드 통일)
+
+#### (D) 인덱스 (`@Table(indexes = ...)` 명시)
+| 테이블 | 컬럼 | 목적 |
+|---|---|---|
+| `welfare_common` | `welfare_type` | 출처별 필터링 |
+| `welfare_local` | `region_name` | 지역별 필터링 |
+| `welfare_category` | `welfare_id` | 카테고리 → 복지 lookup |
+| `welfare_category` | `category_id` | 복지 → 카테고리 lookup |
+| `bookmark` | `user_id` | 사용자별 북마크 조회 |
+
+#### (E) 유니크 제약
+- `user.email` UNIQUE
+- `user_profile.user_id` UNIQUE (1:1 보장)
+- `bookmark(user_id, welfare_id)` 복합 UNIQUE (중복 북마크 방지)
+- `category.code` UNIQUE
+- `welfare_category(welfare_id, category_id)` 복합 UNIQUE
+
+#### (F) TEXT 길이 정책
+크롤링 실데이터 기준 매우 길어 `LONGTEXT` 사용:
+- `welfare_common.target_audience`, `welfare_common.application_method`
+- `welfare_central.selection_criteria`, `welfare_central.support_details`
+- `welfare_local.selection_criteria`, `welfare_local.support_details`
+- `welfare_private.support_details`
+- `welfare_seoul.detail_content`
+
+상대적으로 짧은 컬럼(`summary`, `support_type`, `process_steps`, `required_documents`)은 `TEXT`.
+
+#### (G) Phase 0 결정 사항 반영 요약
+- **Role enum 추가** (`USER`, `ADMIN`) — Spring Security 표준 패턴 대응 (시연 핵심은 USER만 사용).
+- **ChatLog 엔티티 없음** — 본 ERD에 미포함. MVP는 챗봇 서버가 대화 이력을 자체 보관하고, MOZI 백엔드는 브릿지 역할만 한다.
+- **Category 정규화는 별도 테이블 + N:M 매핑** — Enum 대신 `Category` 엔티티로 두어 향후 카테고리 추가/관리가 쉬움.
+- **Bookmark는 `WelfareCommon`(부모) 기준** — 자식 종류와 무관하게 통일된 북마크 가능.
+

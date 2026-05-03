@@ -13,6 +13,7 @@
       "Bash(git log *)",
       "Bash(git add *)",
       "Bash(git branch *)",
+      "Bash(git checkout *)",
       "Bash(ls *)",
       "Bash(cat *)",
       "Bash(grep *)",
@@ -37,7 +38,11 @@
       "Edit(.env)",
       "Edit(application-prod.yml)",
       "Edit(seed-data/welfare-crawled/full/**)",
-      "Read(.env)"
+      "Read(.env)",
+
+      "Bash(git push * --force)",
+      "Edit(src/main/resources/application-prod.yml)",
+      "Edit(**/secret/**)"
     ]
   }
 }

@@ -1,0 +1,291 @@
+# [MOZI] 노인 맞춤형 통합 복지 안내 서비스 백엔드 실행 계획
+
+## 📌 진행 원칙
+
+1. **각 Phase는 끝나면 "동작하는" 상태**여야 한다 (다음 Phase로 가기 전 검증 필수)
+2. **코드 작성 전 설계 먼저** — 큰 구조는 사용자 승인 후 구현
+3. **각 Phase의 검증 기준(✅)을 통과해야 다음 Phase로 진행**
+4. **의존성과 리스크를 명시** — 막힘 포인트를 미리 파악
+
+---
+
+## Phase 0: 사전 설계 (Pre-Design)
+> ⚠️ 코드 작성 전 단계. 모든 산출물은 `docs/`에 저장.
+
+### 작업 항목
+- [ ] PRD, USER_FLOW, ERD_REQUIREMENTS 문서 최종 검토
+- [ ] **ERD 최종안 작성** — `docs/ERD_REQUIREMENTS.md`의 To-Be 요구사항을 반영해 최종 ERD 도출
+  - User / UserProfile 분리 vs 통합 결정
+  - **Welfare 상속 매핑**: `WelfareCommon`(부모) + 4개 자식 (`Central`, `Local`, `Private`, **`Seoul` 별도 유지**)
+  - 상속 전략: `JOINED` 권장
+  - Category / Tag 정규화 구조 확정 (코드성 데이터의 출처별 컬럼명 통일 포함)
+  - Bookmark N:M 매핑 테이블 확정 (`User` ↔ `WelfareCommon`)
+  - **인덱스 전략** 명시 (`welfare_type`, `region_name`, FK들)
+  - **챗봇 대화 이력(ChatLog) 저장 여부 결정** (MVP 권장: 저장 X)
+- [ ] **API 엔드포인트 목록 초안** 작성 (`docs/API_SPEC_DRAFT.md`)
+  - 도메인별 메서드/경로/요청·응답 구조 표 형태
+- [ ] **챗봇 서버 인터페이스 합의** — 챗봇 팀과 Request/Response 스펙 협의
+  - 합의 안 끝나도 OK. Mock 스펙으로 우선 진행
+
+### 검증 ✅
+- ERD 다이어그램(Mermaid 또는 이미지)이 `docs/`에 존재
+  - **`WelfareSeoul`이 별도 자식 엔티티로 표시되어 있는지 반드시 확인**
+- API 엔드포인트 초안 표가 존재
+- 사용자(본인)가 ERD와 API 초안을 검토하고 승인
+
+### 의존성 / 리스크
+- **리스크**: 챗봇 인터페이스 미확정 → Mock 스펙으로 가정하고 진행, Phase 5에서 실제와 다르면 리팩토링 필요
+
+---
+
+## Phase 1: 백엔드 기초 세팅 및 환경 구성
+
+### 작업 항목
+- [ ] Spring Initializr로 프로젝트 생성 (Java 21, Spring Boot 3.5.14)
+  - 의존성: Spring Web, Spring Data JPA, MySQL Driver, Spring Security, Lombok, Validation
+- [ ] Git 초기화 및 `.gitignore` 작성
+  - `application-local.yml`, `application-prod.yml`, `.env`, `build/`, `.idea/` 등 등록
+- [ ] **MySQL 로컬 DB 설치 및 스키마 생성** (`mozi_dev`)
+- [ ] `application.yml` 기본 설정 + `application-local.yml` 분리 (DB 접속 정보는 local에)
+- [ ] `docs/` 폴더에 산출물(PRD, USER_FLOW, ERD_REQUIREMENTS, EXECUTION_PLAN, CLAUDE.md) 정리
+- [ ] **공통 컴포넌트 골격 작성**:
+  - `global/common/ApiResponse<T>` — 통일 응답 포맷
+  - `global/exception/BusinessException` — 비즈니스 예외 베이스
+  - `global/exception/GlobalExceptionHandler` — `@RestControllerAdvice`
+  - `global/common/BaseEntity` — JPA Auditing용 추상 엔티티
+- [ ] JPA Auditing 활성화 (`@EnableJpaAuditing`)
+- [ ] 헬스체크 엔드포인트 `/api/health` 작성 (서버 동작 확인용)
+
+### 검증 ✅
+- `./gradlew bootRun` 실행 시 포트 8080에서 에러 없이 구동
+- DB 커넥션 로그 정상 출력
+- `GET /api/health` 호출 시 통일 응답 포맷의 `200 OK` 반환
+
+### 의존성 / 리스크
+- **리스크**: MySQL 미설치 환경 → 로컬에 MySQL 또는 Docker로 띄우기
+
+---
+
+## Phase 2: 데이터베이스 ERD 설계 구현 (엔티티 + Repository)
+
+### 작업 항목
+- [ ] **User 도메인 엔티티 구현**
+  - `User` (인증 정보: email, password, role)
+  - `UserProfile` (맞춤 정보: 거주지, 가구형태, 소득유형, 각종 boolean 플래그)
+  - `User` ↔ `UserProfile` 1:1 매핑
+
+- [ ] **Welfare 도메인 엔티티 구현 (상속 매핑) ⭐**
+  - `WelfareCommon` (공통 부모 — id, title, summary, organization, target, applicationMethod, welfare_type 등)
+  - 자식 엔티티 **4종 모두 별도로 구현**:
+    - `WelfareCentral` — 복지로 중앙부처 데이터용
+    - `WelfareLocal` — 복지로 지자체 데이터용
+    - `WelfarePrivate` — 복지로 민간 데이터용
+    - **`WelfareSeoul` — 서울복지포털 데이터용 (별도 자식, 통합 X)**
+  - 상속 전략: `@Inheritance(strategy = InheritanceType.JOINED)`
+  - 출처 구분: `welfare_type` 컬럼 활용
+
+- [ ] **Category / Tag 도메인 엔티티**
+  - 기존 `interest_theme_code`, `household_status_code`(복지로) 및 `INTRS_THEMA_CD`, `FMLY_CIRC_CD`(서울)의 콤마 분리 텍스트를 정규화
+  - 출처별로 컬럼명이 다른 점 주의: 시드 적재 시 통일 코드로 변환
+  - `Category` 엔티티 + `WelfareCategory` N:M 매핑 테이블
+  - 또는 Enum으로 충분하면 Enum (요구사항에 따라 결정)
+
+- [ ] **Bookmark 엔티티** — User ↔ `WelfareCommon`(부모) N:M 해소 테이블
+
+- [ ] 각 도메인의 Repository 인터페이스 (`extends JpaRepository`)
+
+- [ ] **시드 데이터 적재 준비**
+  - 크롤링한 복지 데이터를 DB에 넣을 스크립트 또는 `data.sql` 작성
+  - 출처별로 4개 JSON 파일을 각 자식 엔티티에 매핑
+    - `central.json` → `WelfareCentral`
+    - `local.json` → `WelfareLocal`
+    - `private.json` → `WelfarePrivate`
+    - `seoul.json` → `WelfareSeoul` (별도 파싱 로직 필요 — 컬럼명이 다름)
+  - 가짜 사용자 5~10명 시드 (다양한 프로필 조건 커버)
+
+### 검증 ✅
+- 앱 실행 시 `ddl-auto: update`(또는 Flyway)로 테이블 정상 생성
+  - **`WELFARE_COMMON` + 4개 자식 테이블(`WELFARE_CENTRAL`, `WELFARE_LOCAL`, `WELFARE_PRIVATE`, `WELFARE_SEOUL`)이 모두 생성되어 있는지 확인**
+- MySQL Workbench/DataGrip에서 테이블 구조 확인
+- 시드 스크립트 실행 후 4개 출처의 가짜 복지 데이터 + 가짜 사용자가 DB에 적재됨
+- Repository 단위 테스트(`@DataJpaTest`)로 기본 CRUD 동작 확인
+
+### 의존성 / 리스크
+- **리스크 1**: 크롤링 데이터의 컬럼 길이가 예상보다 길 수 있음 → `TEXT` 또는 `LONGTEXT` 활용
+- **리스크 2**: 출처별 컬럼명 통일 (`interest_theme_code` vs `INTRS_THEMA_CD`) → 시드 스크립트에 매핑 로직 포함
+- **리스크 3**: 서울 데이터 시드 적재 시 복지로와 다른 파싱 로직이 필요 → 별도 시드 어댑터 작성
+
+---
+
+## Phase 3: 인증 / 인가 시스템 구축
+> ⚠️ 이 Phase가 Phase 4의 전제조건. 모든 사용자 데이터 접근에 인증이 필요함.
+
+### 작업 항목
+- [ ] Spring Security 설정 (`SecurityConfig`)
+- [ ] **JWT 유틸 클래스** (토큰 생성, 검증, 파싱)
+- [ ] **JWT 인증 필터** — 요청 헤더의 `Authorization: Bearer ...`에서 토큰 추출 후 인증 컨텍스트 등록
+- [ ] **회원가입 API**: `POST /api/auth/signup`
+  - 이메일/비밀번호 검증, 중복 체크, BCrypt 해싱 후 저장
+- [ ] **로그인 API**: `POST /api/auth/login`
+  - 이메일/비밀번호 검증 → JWT 발급
+- [ ] **토큰 갱신 API** (선택): `POST /api/auth/refresh`
+- [ ] 인증 필요 / 공개 엔드포인트 구분 (SecurityConfig의 permitAll/authenticated)
+- [ ] **테스트 작성**:
+  - 회원가입 정상 플로우, 중복 이메일 예외
+  - 로그인 정상 플로우, 잘못된 비밀번호 예외
+  - 보호된 엔드포인트에 토큰 없이 접근 → 401
+
+### 검증 ✅
+- 가입 → 로그인 → JWT 수신 → 보호된 API 호출 시 200
+- 토큰 없이 보호된 API 호출 시 401 + 통일된 에러 JSON 응답
+- 잘못된 토큰으로 호출 시 401
+- `./gradlew test`로 전체 테스트 통과
+
+### 의존성 / 리스크
+- **리스크**: JWT Secret 관리 → `application.yml`에 하드코딩 금지, 환경 변수로 주입
+
+---
+
+## Phase 4: 핵심 비즈니스 로직 (User Profile / Welfare / Bookmark)
+
+### 작업 항목
+
+#### 4-1. UserProfile API
+- [ ] `GET /api/users/me/profile` — 내 프로필 조회
+- [ ] `PUT /api/users/me/profile` — 내 프로필 수정 (없으면 생성)
+- [ ] DTO 분리 (Entity 직접 노출 금지)
+- [ ] 단위/통합 테스트 작성
+
+#### 4-2. Welfare 통합 조회 API
+- [ ] `GET /api/welfares` — 카테고리 + 프로필 조건 기반 동적 필터링
+  - QueryParam: `category`, `region`, `welfareType`, `page`, `size`
+  - 로그인 사용자: 자동으로 본인 프로필 조건 적용
+  - 비로그인 또는 명시적 비활성화: 카테고리만으로 조회
+  - **응답: 4개 출처 모두 통합된 결과** (welfare_type으로 출처 구분)
+- [ ] `GET /api/welfares/{id}` — 상세 조회
+  - 부모(`WelfareCommon`) + 해당 자식 엔티티 정보 포함
+  - 자식 종류별로 다른 필드 반환 (DTO에서 분기 처리 또는 sealed type)
+- [ ] 페이지네이션 적용 (`Pageable`)
+- [ ] **N+1 쿼리 점검** (출처별 자식 테이블 fetch join 또는 EntityGraph)
+- [ ] 단위/통합 테스트 작성 (4개 출처 모두 검증되도록)
+
+#### 4-3. Bookmark API
+- [ ] `POST /api/bookmarks/{welfareId}` — 북마크 추가
+- [ ] `DELETE /api/bookmarks/{welfareId}` — 북마크 삭제
+- [ ] `GET /api/bookmarks` — 내 북마크 목록 조회 (페이지네이션)
+- [ ] 중복 북마크 시도 시 적절한 처리 (idempotent하게 200 또는 409)
+- [ ] 단위/통합 테스트 작성
+
+### 검증 ✅
+- Postman 또는 Swagger로 모든 엔드포인트 정상 호출 확인
+- 통일 응답 포맷으로 200/4xx 응답 일관성 확인
+- 시드 데이터 기반으로 가짜 사용자 A의 프로필 조건에 따라 다른 복지 리스트 반환됨을 확인
+- **4개 출처(중앙/지자체/민간/서울)의 데이터가 모두 통합 조회 결과에 포함되는지 확인**
+- `./gradlew test` 전체 통과
+
+### 의존성 / 리스크
+- **리스크 1**: 동적 쿼리 복잡도 → QueryDSL 도입 검토 (`build.gradle` 추가는 사전 승인)
+- **리스크 2**: 4개 자식 엔티티 통합 조회 시 N+1 → fetch join으로 해결
+- **리스크 3**: 자식 엔티티별 필드가 달라 응답 DTO 설계 까다로움 → 자식별 별도 DTO + 부모 DTO 합성 패턴 권장
+
+---
+
+## Phase 5: 외부 통신 브릿지 (챗봇 연동)
+
+### 작업 항목
+- [ ] **챗봇 통신 인터페이스 정의** (인터페이스 + 구현체)
+  - `ChatbotClient` 인터페이스
+  - `ChatbotClientImpl` 실 구현체 (`WebClient` 사용)
+  - `MockChatbotClient` Mock 구현체 (더미 응답)
+- [ ] **프로파일 분기**: `application-mock.yml` 활성화 시 Mock 빈 주입
+- [ ] **챗봇 연동 API**: `POST /api/chat`
+  - Request: `{ message: string, conversationId?: string }`
+  - 백엔드 처리:
+    1. JWT에서 userId 추출
+    2. UserProfile 조회
+    3. 챗봇 서버에 메시지+프로필 전달
+    4. 챗봇 응답 수신 → 추천 복지 ID 리스트 → DB에서 Welfare 상세 조회
+    5. 통합 응답 반환
+- [ ] **타임아웃 설정** (8초)
+- [ ] **에러 처리**: 챗봇 서버 응답 실패 시 사용자 친화적 메시지 반환
+- [ ] (선택) ChatLog 엔티티에 대화 이력 저장 (Phase 0에서 결정한 대로 — 권장은 저장 X)
+- [ ] 단위 테스트 (Mock 사용)
+
+### 검증 ✅
+- Mock 서버 활성화 상태에서 `POST /api/chat` 호출 → 더미 추천 복지 리스트 반환
+- 챗봇 서버 timeout/장애 시 500이 아닌 친화적 에러 메시지 반환
+- (실 챗봇 서버 준비 완료 시) 실연동 테스트 통과
+
+### 의존성 / 리스크
+- **리스크 1**: 챗봇 서버 미완성 → Mock으로 발표까지 진행 가능하도록 준비
+- **리스크 2**: 챗봇 서버 응답 스펙 변경 → 인터페이스 분리로 영향 최소화
+- **리스크 3**: 추천 복지 ID가 우리 DB에 없는 경우 → 누락된 ID는 응답에서 제외하고 로깅
+
+---
+
+## Phase 6: 문서화 및 프론트엔드 연계 준비
+
+### 작업 항목
+- [ ] **Springdoc(OpenAPI) 도입** — Swagger UI 자동 생성
+  - `build.gradle`에 `springdoc-openapi-starter-webmvc-ui` 추가 (사전 승인)
+  - `@Operation`, `@Schema` 어노테이션으로 명세 보강
+- [ ] **API_SPEC.md 자동 생성/수동 정리** — Markdown 표 형식
+  - Claude Code에게 "전체 컨트롤러 스캔 후 API 명세 표로 추출" 요청
+- [ ] **CORS 설정** — 프론트엔드 개발 서버(예: `http://localhost:3000`) 허용
+- [ ] **에러 핸들링 고도화**
+  - 모든 예외 케이스에 대해 통일된 에러 코드 + 사용자 친화 메시지 매핑
+  - 에러 코드 표 정리 (`docs/ERROR_CODES.md`)
+- [ ] **로깅 정책 정리** — 요청/응답, 예외, 외부 호출 로그 레벨 통일
+- [ ] **README.md 작성** — 프로젝트 실행 방법, API 문서 링크, 환경 변수 설명
+
+### 검증 ✅
+- Swagger UI(`/swagger-ui.html`) 접속 시 모든 API 명세 확인 가능
+- 프론트엔드 개발자(본인)가 `docs/API_SPEC.md`만 보고 연동 시작 가능
+- CORS 설정으로 로컬 프론트에서 API 호출 시 에러 없음
+
+---
+
+## Phase 7: AWS 임시 배포 (졸업 발표 직전)
+> ⚠️ 이 Phase는 백엔드 완성 + 프론트엔드 어느 정도 진행 후 학습/실행
+
+### 작업 항목 (개요만, 상세는 학습 후 보완)
+- [ ] AWS EC2 인스턴스 생성 (프리티어)
+- [ ] MySQL: RDS 또는 EC2 내 설치
+- [ ] 환경 변수 주입 방식 결정 (Systems Manager Parameter Store 또는 .env 파일)
+- [ ] 보안 그룹 설정 (8080, 22, 3306 등)
+- [ ] (선택) Nginx 리버스 프록시 + HTTPS (Let's Encrypt)
+- [ ] 배포 자동화는 진행하지 않음 — 수동 배포
+
+### 검증 ✅
+- 외부에서 `https://...` 또는 `http://...:8080/api/health` 접근 시 정상 응답
+- 발표 시연 동안 안정적으로 동작
+
+---
+
+## 📊 진행 현황 추적
+
+| Phase | 상태 | 완료일 | 비고 |
+|---|---|---|---|
+| 0. 사전 설계 | ⏳ | - | - |
+| 1. 기초 세팅 | ⏳ | - | - |
+| 2. ERD 구현 | ⏳ | - | 4개 자식 엔티티 (서울 별도) |
+| 3. 인증/인가 | ⏳ | - | - |
+| 4. 핵심 비즈니스 | ⏳ | - | - |
+| 5. 챗봇 연동 | ⏳ | - | - |
+| 6. 문서화/연계 | ⏳ | - | - |
+| 7. AWS 배포 | ⏳ | - | 백/프론트 완성 후 |
+
+> 상태 표기: ⏳ 대기 / 🚧 진행 중 / ✅ 완료 / ⚠️ 블로킹
+
+---
+
+## 🚧 전체 리스크 관리
+
+| 리스크 | 영향 | 대응 |
+|---|---|---|
+| 챗봇 서버 인터페이스 미확정 | Phase 5 지연 | Mock으로 우선 개발, 인터페이스 분리 설계 |
+| 챗봇 서버 완성 지연 | 발표 시연 불가 | Mock 서버로 시연 가능하도록 유지 |
+| 크롤링 데이터의 비정형성 | Phase 2 시드 실패 | 시드 스크립트에 데이터 검증/정제 로직 포함 |
+| 출처별 데이터 스키마 차이 | Phase 2/4 복잡도 증가 | 4개 자식 엔티티로 분리 설계, 시드 어댑터 별도 작성 |
+| 1인 개발 일정 압박 | 전체 지연 | "안 만들 것" 목록 엄격히 준수, 욕심 자제 |
+| AWS 배포 학습 부족 | Phase 7 실패 | 백/프론트 완성 후 충분한 학습 시간 확보, 안 되면 로컬 시연으로 대체 |

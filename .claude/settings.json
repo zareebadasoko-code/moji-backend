@@ -1,0 +1,43 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./gradlew bootRun)",
+      "Bash(./gradlew test)",
+      "Bash(./gradlew test --tests *)",
+      "Bash(./gradlew build)",
+      "Bash(./gradlew clean)",
+      "Bash(./gradlew dependencies)",
+      "Bash(./gradlew dependencies *)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git add *)",
+      "Bash(git branch *)",
+      "Bash(ls *)",
+      "Bash(cat *)",
+      "Bash(grep *)",
+      "Bash(find *)",
+
+
+      "Bash(mysql *)",
+
+
+      "Read(./**)",
+      "Edit(src/**)",
+      "Edit(docs/**)",
+      "Edit(build.gradle)",
+      "Write(src/**)",
+      "Write(docs/**)"
+    ],
+    "deny": [
+      "Bash(rm -rf *)",
+      "Bash(git push *)",
+      "Bash(git reset --hard *)",
+      "Bash(git rebase *)",
+      "Edit(.env)",
+      "Edit(application-prod.yml)",
+      "Edit(seed-data/welfare-crawled/full/**)",
+      "Read(.env)"
+    ]
+  }
+}

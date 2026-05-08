@@ -259,6 +259,7 @@ erDiagram
 erDiagram
     USER ||--|| USER_PROFILE : has
     USER ||--o{ BOOKMARK : owns
+    USER ||--o{ REFRESH_TOKEN : issues
     WELFARE_COMMON ||--o{ BOOKMARK : "is bookmarked"
     WELFARE_COMMON ||--o| WELFARE_CENTRAL : "extends (JOINED)"
     WELFARE_COMMON ||--o| WELFARE_LOCAL   : "extends (JOINED)"
@@ -274,6 +275,14 @@ erDiagram
         VARCHAR(20) role "ENUM(USER, ADMIN), DEFAULT USER"
         DATETIME created_at
         DATETIME updated_at
+    }
+
+    REFRESH_TOKEN {
+        BIGINT id PK
+        BIGINT user_id FK "INDEX"
+        VARCHAR(255) token_hash UK "BCrypt or SHA-256"
+        DATETIME expires_at
+        DATETIME created_at
     }
 
     USER_PROFILE {
@@ -401,6 +410,7 @@ erDiagram
 | `welfare_category` | `welfare_id` | 카테고리 → 복지 lookup |
 | `welfare_category` | `category_id` | 복지 → 카테고리 lookup |
 | `bookmark` | `user_id` | 사용자별 북마크 조회 |
+| `refresh_token` | `user_id` | 사용자별 토큰 일괄 조회/삭제 |
 
 #### (E) 유니크 제약
 - `user.email` UNIQUE
@@ -408,6 +418,7 @@ erDiagram
 - `bookmark(user_id, welfare_id)` 복합 UNIQUE (중복 북마크 방지)
 - `category.code` UNIQUE
 - `welfare_category(welfare_id, category_id)` 복합 UNIQUE
+- `refresh_token.token_hash` UNIQUE (해시 충돌 방지 + lookup)
 
 #### (F) TEXT 길이 정책
 크롤링 실데이터 기준 매우 길어 `LONGTEXT` 사용:
@@ -424,4 +435,16 @@ erDiagram
 - **ChatLog 엔티티 없음** — 본 ERD에 미포함. MVP는 챗봇 서버가 대화 이력을 자체 보관하고, MOZI 백엔드는 브릿지 역할만 한다.
 - **Category 정규화는 별도 테이블 + N:M 매핑** — Enum 대신 `Category` 엔티티로 두어 향후 카테고리 추가/관리가 쉬움.
 - **Bookmark는 `WelfareCommon`(부모) 기준** — 자식 종류와 무관하게 통일된 북마크 가능.
+- **RefreshToken 테이블 추가** — Refresh Token Rotation 강제용. 매 갱신 시 이전 row 삭제 + 새 row 발급. 비밀번호 변경/탈퇴/로그아웃 시 일괄 삭제하여 다중 기기 무효화.
+
+#### (H) 회원 탈퇴 / Cascade 정책
+- **Hard Delete 적용** (Soft Delete 미사용 — 시연용이라 단순화 + 개인정보 보호 측면에서 명확).
+- `User` 삭제 시 cascade 대상:
+  - `USER_PROFILE` (1:1)
+  - `BOOKMARK` (1:N)
+  - `REFRESH_TOKEN` (1:N)
+- JPA 매핑: `@OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)`
+- DB FK 제약: `ON DELETE CASCADE` 명시 (FK 정의 시).
+- **Cascade 대상 아님**: `WELFARE_*` (복지 정보), `WELFARE_CATEGORY`, `CATEGORY` — 사용자와 무관한 공용 데이터.
+- 비밀번호 변경 시에도 보안상 해당 user의 `REFRESH_TOKEN` 전체 삭제 → 다중 기기 강제 재로그인.
 

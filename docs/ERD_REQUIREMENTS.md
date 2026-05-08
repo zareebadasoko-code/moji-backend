@@ -402,15 +402,14 @@ erDiagram
 - 구분 컬럼: `welfare_type` (Java enum `WelfareType { CENTRAL, LOCAL, PRIVATE, SEOUL }` → `@Enumerated(EnumType.STRING)`)
 - 4개 자식 모두 별도 테이블로 유지 (서울 데이터 통합 금지 — 본 문서 3-2 참고)
 
-#### (C) 컬럼명 통합 규칙 (출처별 차이 흡수)
-- 복지로 원본 키: `interest_theme_code`, `household_status_code`
-- 서울 원본 키: `INTRS_THEMA_CD`, `FMLY_CIRC_CD`
-- **DB**: `interest_theme_code` / `household_status_code` (snake_case)
+#### (C) 카테고리 코드 정규화 정책
+- **컬럼명 통일 (시드 데이터 사전 정규화 완료)**: 모든 출처가 `interest_theme_code` / `household_status_code` 사용 (snake_case).
+  - 서울 원본은 `INTRS_THEMA_CD` / `FMLY_CIRC_CD`였으나 시드 단계에서 일괄 변경 (2026-05-08, 18건).
+  - 원본 보존: `seed-data/welfare-crawled/full/seoul-original.json`
 - **Java**: `interestThemeCode` / `householdStatusCode` (camelCase)
-- 단, 위 두 컬럼은 **엔티티에 직접 두지 않는다** — 시드 어댑터(Phase 2)가 콤마 분리 텍스트를 파싱해 `Category` + `WelfareCategory`로 정규화한다.
-- 시드 어댑터는 출처별로 분리:
-  - 복지로용 어댑터: `interest_theme_code` / `household_status_code` → Category lookup
-  - 서울용 어댑터: `INTRS_THEMA_CD` / `FMLY_CIRC_CD` → 동일 Category lookup (코드 통일)
+- 위 두 컬럼은 **엔티티에 직접 두지 않는다**. 시드 어댑터가 콤마 분리 텍스트를 파싱해 `Category` + `WelfareCategory` N:M 매핑으로 정규화.
+- 출처별 분기 없이 **단일 시드 어댑터 로직**으로 처리.
+- 자세한 카테고리 코드 정의는 `docs/CATEGORY_REFERENCE.md` 참조.
 
 #### (D) 인덱스 (`@Table(indexes = ...)` 명시)
 | 테이블 | 컬럼 | 목적 |

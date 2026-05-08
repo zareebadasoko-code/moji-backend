@@ -28,10 +28,13 @@ import lombok.NoArgsConstructor;
  * - 출처별 prefix가 있어 추적성 확보 + AUTO_INCREMENT 불필요.
  *
  * Category 정규화 (ERD §4-2 C):
- * - interest_theme_code / household_status_code (복지로) 및
- *   INTRS_THEMA_CD / FMLY_CIRC_CD (서울)는 엔티티에 직접 두지 않는다.
- * - 시드 어댑터(Phase 2-3)가 콤마 분리 텍스트를 파싱해
- *   Category + WelfareCategory N:M 매핑으로 정규화한다.
+ * - 모든 출처가 동일 컬럼명(interest_theme_code / household_status_code) 사용.
+ *   서울 원본의 INTRS_THEMA_CD / FMLY_CIRC_CD는 시드 데이터 단계에서
+ *   사전 정규화됨 (2026-05-08, 18건 일괄 변경).
+ * - 위 두 컬럼은 엔티티에 직접 두지 않고, 시드 어댑터(Phase 2-3)가
+ *   콤마 분리 텍스트를 파싱해 Category + WelfareCategory N:M 매핑으로 정규화.
+ * - 출처별 분기 없이 단일 어댑터 로직으로 처리.
+ * - 카테고리 코드 정의는 docs/CATEGORY_REFERENCE.md 참조.
  */
 @Entity
 @Inheritance(strategy = InheritanceType.JOINED)

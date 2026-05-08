@@ -14,7 +14,6 @@ import lombok.NoArgsConstructor;
  *
  * ⭐ 절대 WelfareLocal에 병합하지 말 것 — 출처 사이트 자체가 복지로와 다르고
  * 데이터 스키마도 근본적으로 다름:
- * - 원본 키 명명 다름: INTRS_THEMA_CD, FMLY_CIRC_CD (시드 어댑터가 통일 매핑)
  * - detail_content 필드는 복지로의 어떤 컬럼과도 1:1 대응되지 않음
  * - selection_criteria, support_details, support_year, region_name, process_steps 모두 없음
  * - region_name이 없는 이유: 모든 row가 "서울특별시" 단일 지역이라 redundant

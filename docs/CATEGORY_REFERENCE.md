@@ -7,7 +7,7 @@
 
 ## 1. THEME (관심 주제) — 15종
 
-복지로의 `interest_theme_code` / 서울복지포털의 `INTRS_THEMA_CD` 에 해당하는 코드 목록.
+크롤링 데이터의 `interest_theme_code` 필드에 매핑되는 코드 목록.
 
 | code | name |
 |---|---|
@@ -31,7 +31,7 @@
 
 ## 2. STATUS (가구 상황) — 7종
 
-복지로의 `household_status_code` / 서울복지포털의 `FMLY_CIRC_CD` 에 해당하는 코드 목록.
+크롤링 데이터의 `household_status_code` 필드에 매핑되는 코드 목록.
 
 | code | name | 비고 |
 |---|---|---|

@@ -23,7 +23,7 @@ flowchart LR
     end
 
     Bokjiro -.->|초기 적재| DB
-    SeoulPortal -.->|초기 적재 별도 어댑터| DB
+    SeoulPortal -.->|초기 적재| DB
 ```
 
 - **MOZI Backend**: 본 프로젝트
@@ -34,7 +34,7 @@ flowchart LR
   - `Category`, `WelfareCategory` (N:M 매핑)
 - **크롤링 데이터**: 시드 스크립트로 DB에 일괄 적재 (실시간 연동 X)
   - 복지로 (3개 출처) + 서울복지포털 (1개 출처) = **4개 출처**
-  - 출처별로 데이터 스키마가 달라 별도 어댑터 사용
+  - 서울 데이터: 컬럼명을 시드 단계에서 정규화 완료 (모든 출처 동일 처리)
 
 ---
 

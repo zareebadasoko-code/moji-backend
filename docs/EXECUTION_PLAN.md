@@ -87,8 +87,9 @@
   - 출처 구분: `welfare_type` 컬럼 활용
 
 - [ ] **Category / Tag 도메인 엔티티**
-  - 기존 `interest_theme_code`, `household_status_code`(복지로) 및 `INTRS_THEMA_CD`, `FMLY_CIRC_CD`(서울)의 콤마 분리 텍스트를 정규화
-  - 출처별로 컬럼명이 다른 점 주의: 시드 적재 시 통일 코드로 변환
+  - 콤마 분리 텍스트(`interest_theme_code`, `household_status_code`)를 N:M 매핑으로 정규화
+  - 출처별 컬럼명은 이미 통일됨 (서울 데이터를 시드 단계에서 정규화 완료)
+  - 자세한 코드 정의는 docs/CATEGORY_REFERENCE.md 참조
   - `Category` 엔티티 + `WelfareCategory` N:M 매핑 테이블
   - 또는 Enum으로 충분하면 Enum (요구사항에 따라 결정)
 
@@ -102,7 +103,8 @@
     - `central.json` → `WelfareCentral`
     - `local.json` → `WelfareLocal`
     - `private.json` → `WelfarePrivate`
-    - `seoul.json` → `WelfareSeoul` (별도 파싱 로직 필요 — 컬럼명이 다름)
+    - `seoul.json` → `WelfareSeoul` 
+    - 4개 출처 모두 동일 컬럼명 사용 (시드 데이터 사전 정규화 완료)
   - 가짜 사용자 5~10명 시드 (다양한 프로필 조건 커버)
 
 ### 검증 ✅
@@ -114,8 +116,6 @@
 
 ### 의존성 / 리스크
 - **리스크 1**: 크롤링 데이터의 컬럼 길이가 예상보다 길 수 있음 → `TEXT` 또는 `LONGTEXT` 활용
-- **리스크 2**: 출처별 컬럼명 통일 (`interest_theme_code` vs `INTRS_THEMA_CD`) → 시드 스크립트에 매핑 로직 포함
-- **리스크 3**: 서울 데이터 시드 적재 시 복지로와 다른 파싱 로직이 필요 → 별도 시드 어댑터 작성
 
 ---
 
@@ -315,6 +315,6 @@
 | 챗봇 서버 인터페이스 미확정 | Phase 5 지연 | Mock으로 우선 개발, 인터페이스 분리 설계 |
 | 챗봇 서버 완성 지연 | 발표 시연 불가 | Mock 서버로 시연 가능하도록 유지 |
 | 크롤링 데이터의 비정형성 | Phase 2 시드 실패 | 시드 스크립트에 데이터 검증/정제 로직 포함 |
-| 출처별 데이터 스키마 차이 | Phase 2/4 복잡도 증가 | 4개 자식 엔티티로 분리 설계, 시드 어댑터 별도 작성 |
+| 출처별 데이터 스키마 차이 | Phase 2/4 복잡도 증가 | 4개 자식 엔티티로 분리 설계 + 컬럼명은 시드 데이터 사전 정규화로 통일 |
 | 1인 개발 일정 압박 | 전체 지연 | "안 만들 것" 목록 엄격히 준수, 욕심 자제 |
 | AWS 배포 학습 부족 | Phase 7 실패 | 백/프론트 완성 후 충분한 학습 시간 확보, 안 되면 로컬 시연으로 대체 |

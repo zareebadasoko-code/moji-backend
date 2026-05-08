@@ -96,9 +96,10 @@ docs/
 - 모든 REST API는 통일된 JSON 포맷으로 반환
 - 성공/실패 모두 `ApiResponse<T>` 래퍼 사용
   ```json
-  { "status": "SUCCESS", "message": "...", "data": { ... } } 
-  { "status": "ERROR", "message": "...", "errorCode": "USER_NOT_FOUND" }
+  { "status": "SUCCESS", "message": "...", "data": { ... } }
+  { "status": "ERROR", "message": "...", "errorCode": "USER_NOT_FOUND", "timestamp": "ISO-8601" }
   ```
+- Validation 실패 시 `errorCode: "VALIDATION_FAILED"` + `fields` 객체로 필드별 에러 분리 반환 (자세한 형식은 `docs/API_SPEC_DRAFT.md` §1-3 참조)
 
 ### 4-2. 예외 처리
 - 개별 Controller에서 `try-catch` 남발 금지

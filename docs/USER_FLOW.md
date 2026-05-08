@@ -5,6 +5,8 @@
 이 문서는 비즈니스 요구사항(User Journey)을 설명하기 위한 기획 문서입니다.
 프론트엔드 화면 UI에 종속되지 말고, 이 흐름을 구현하기 위한 **API-First 방식의 RESTful API 아키텍처**를 설계하세요.
 
+> 본 문서의 시퀀스/응답 형태/파라미터는 `docs/API_SPEC_DRAFT.md`와 일치해야 함. 모순 발생 시 API_SPEC_DRAFT.md가 우선.
+
 ---
 
 ## 📌 시스템 구성도
@@ -27,8 +29,9 @@ flowchart LR
 - **MOZI Backend**: 본 프로젝트
 - **챗봇 서버**: 별도 팀 개발 (외부 시스템)
 - **DB**: MySQL
-  - `User`, `UserProfile`, `Bookmark`
+  - `User`, `UserProfile`, `Bookmark`, `RefreshToken`
   - `WelfareCommon`(부모) + 4개 자식 (`WelfareCentral`, `WelfareLocal`, `WelfarePrivate`, `WelfareSeoul`)
+  - `Category`, `WelfareCategory` (N:M 매핑)
 - **크롤링 데이터**: 시드 스크립트로 DB에 일괄 적재 (실시간 연동 X)
   - 복지로 (3개 출처) + 서울복지포털 (1개 출처) = **4개 출처**
   - 출처별로 데이터 스키마가 달라 별도 어댑터 사용
@@ -37,40 +40,71 @@ flowchart LR
 
 ## 📋 사용자 인증 모델
 
-| 사용자 유형 | 가능한 행동 |
-|---|---|
-| **비로그인 사용자** | 카테고리 기반 복지 조회 (필터링 없음), 복지 상세 조회 |
-| **로그인 사용자** | 모든 비로그인 기능 + 프로필 설정 + 챗봇 사용 + 북마크 |
+| 기능 | 비회원 | 회원 |
+|---|---|---|
+| 회원가입 / 로그인 | ✅ | ✅ |
+| 카테고리 / 키워드 / 조건 검색 | ✅ (필터링 X) | ✅ (프로필 자동 필터링, 토글 가능) |
+| 복지 상세 조회 | ✅ | ✅ |
+| 카테고리 목록 조회 | ✅ | ✅ |
+| 챗봇 사용 | ❌ (401) | ✅ |
+| 프로필 설정 / 수정 / 탈퇴 | ❌ (401) | ✅ |
+| 비밀번호 변경 | ❌ (401) | ✅ |
+| 북마크 | ❌ (401) | ✅ |
 
-> ⚠️ MVP 단계에서는 **비로그인 흐름을 단순화**하거나, 모두 로그인 필수로 처리해도 무방. 1인 개발 부담 고려해 결정.
+> 토큰 정책: Access 1h / Refresh 7d. Rotation 적용 (매 갱신 시 새 refreshToken 발급, 이전 token row 삭제).
 
 ---
 
 ## 🚀 핵심 유저 플로우
 
-### 1️⃣ 회원가입 / 로그인 (Authentication Flow)
+### 1️⃣ 회원가입 / 로그인 / 토큰 갱신 / 로그아웃 (Authentication Flow)
 
 ```mermaid
 sequenceDiagram
     actor User
     participant FE as 프론트엔드
     participant BE as 백엔드
+    participant DB as MySQL
 
-    User->>FE: 회원가입 폼 작성 (이메일, 비밀번호)
+    Note over User,DB: 1. 회원가입
+    User->>FE: 회원가입 폼 (이메일, 비밀번호)
     FE->>BE: POST /api/auth/signup
-    BE->>BE: 이메일 중복 검증, 비밀번호 BCrypt 해싱
-    BE-->>FE: 201 Created (가입 완료)
+    BE->>BE: 이메일 중복 검증, BCrypt 해싱
+    BE->>DB: User 저장 + RefreshToken row 발급
+    BE-->>FE: 201 Created<br/>{ userId, accessToken, refreshToken,<br/>tokenType:"Bearer", expiresIn }
+    FE->>FE: localStorage에 access/refresh 분리 저장
 
-    User->>FE: 로그인
+    Note over User,DB: 2. 로그인
+    User->>FE: 로그인 폼
     FE->>BE: POST /api/auth/login
     BE->>BE: 비밀번호 검증
-    BE-->>FE: 200 OK + JWT 토큰
-    FE->>FE: JWT 저장 (localStorage 등)
+    BE->>DB: 새 RefreshToken row 발급 (token_hash 저장)
+    BE-->>FE: 200 OK<br/>{ accessToken, refreshToken, tokenType, expiresIn }
+    FE->>FE: localStorage 갱신
+
+    Note over User,DB: 3. Access 만료 → Refresh
+    FE->>BE: 보호된 API 호출 (만료된 access)
+    BE-->>FE: 401 TOKEN_EXPIRED
+    FE->>BE: POST /api/auth/refresh<br/>{ refreshToken }
+    BE->>DB: token_hash 검증 + 만료 확인
+    BE->>DB: 이전 RefreshToken row 삭제 + 새 row 발급 (Rotation)
+    BE-->>FE: 200 OK<br/>{ accessToken, refreshToken, tokenType, expiresIn }
+    FE->>FE: localStorage 갱신 후 원 요청 재시도
+
+    Note over User,DB: 4. 로그아웃
+    User->>FE: 로그아웃 버튼
+    FE->>BE: POST /api/auth/logout (JWT)
+    BE->>DB: 해당 user의 RefreshToken row 일괄 삭제
+    BE-->>FE: 200 OK { loggedOut: true }
+    FE->>FE: localStorage 비우기 + sessionStorage(conversationId) 삭제
 ```
 
 **예외 흐름:**
-- 이메일 중복 → 409 + "이미 가입된 이메일입니다"
-- 잘못된 비밀번호 → 401 + "이메일 또는 비밀번호가 올바르지 않습니다"
+- 이메일 중복 → 409 + `EMAIL_ALREADY_EXISTS` ("이미 가입된 이메일입니다")
+- 잘못된 비밀번호 → 401 + `INVALID_CREDENTIALS`
+- access 만료 → 401 + `TOKEN_EXPIRED` → 클라이언트가 자동으로 `/api/auth/refresh` 호출
+- refresh 만료/위조 → 401 + `INVALID_REFRESH_TOKEN` → 클라이언트가 localStorage 비우고 재로그인 유도
+- Validation 실패 (이메일 형식, 비번 길이) → 400 + `VALIDATION_FAILED` + `fields` 객체
 
 ---
 
@@ -84,32 +118,60 @@ sequenceDiagram
     participant DB as MySQL
     participant Bot as 챗봇 서버
 
+    Note over User,Bot: 1. 첫 메시지 (conversationId 없음)
     User->>FE: "병원비 도움이 필요해" 입력
-    FE->>BE: POST /api/chat<br/>(JWT, message)
-    BE->>BE: JWT에서 userId 추출
+    FE->>FE: sessionStorage에 conversationId 없음 확인
+    FE->>BE: POST /api/chat (JWT, { message })
+    BE->>BE: JWT에서 userId 추출 + UUID 생성
     BE->>DB: UserProfile 조회
     DB-->>BE: 프로필 정보
-    BE->>Bot: POST /api/chat<br/>(message, userProfile)
+    BE->>Bot: POST /chat<br/>{ message, conversationId, userProfile }
     Bot->>Bot: LLM + RAG 분석
     Bot-->>BE: { reply, recommendedWelfareIds }
     BE->>DB: WelfareCommon + 자식 fetch (4개 출처 중 해당)
-    DB-->>BE: 복지 상세 리스트 (출처 혼재 가능)
-    BE-->>FE: { reply, welfares: [...] }
+    DB-->>BE: 복지 상세 리스트
+    BE-->>FE: 200 OK<br/>{ reply, welfares: [...], conversationId }
+    FE->>FE: sessionStorage에 conversationId 저장
     FE->>User: 답변 + 추천 카드 표시
+
+    Note over User,Bot: 2. 후속 메시지 (conversationId 유지)
+    User->>FE: "다른 것도 알려줘" 입력
+    FE->>BE: POST /api/chat<br/>{ message, conversationId }
+    BE->>Bot: POST /chat<br/>(같은 conversationId 전달)
+    Bot-->>BE: 이전 대화 컨텍스트 반영한 응답
+    BE-->>FE: 200 OK + 새 추천 카드
+
+    Note over User,Bot: 3. 추천 클릭 후 복귀 (sessionStorage 유지됨)
+    User->>FE: 추천 카드 클릭 → 상세 페이지
+    User->>FE: 챗봇 페이지로 복귀
+    FE->>FE: sessionStorage에 conversationId 살아있음
+    User->>FE: 다음 질문 입력
+    FE->>BE: POST /api/chat (같은 conversationId)
+    Note over BE,Bot: 이전 대화 그대로 이어짐
+
+    Note over User,Bot: 4. 새 대화 시작 (사용자 액션)
+    User->>FE: "새 대화 시작" 버튼 클릭
+    FE->>FE: sessionStorage에서 conversationId 삭제
+    User->>FE: 다음 질문
+    FE->>BE: POST /api/chat (conversationId 없음)
+    BE->>BE: 새 UUID 발급
+    Note over FE: 종료: 창 닫기/로그아웃 시 sessionStorage 자동/수동 삭제
 ```
 
-**예외 흐름:**
-- 챗봇 서버 timeout (8초 초과) → 500 대신 사용자 친화적 메시지: "지금은 추천이 어려워요. 잠시 후 다시 시도해주세요."
-- 챗봇이 반환한 복지 ID가 DB에 없음 → 해당 ID 누락하고 나머지만 반환 + 로깅
-- 비로그인 사용자가 챗봇 사용 시도 → 401 + "로그인 후 이용 가능합니다"
+**저장 책임:**
+- **MOZI 백엔드**: 대화 이력 저장 X (단순 브릿지)
+- **챗봇 서버**: 자체 정책으로 conversationId별 컨텍스트 보관 (LLM 메모리용)
 
-**프로필 미설정 사용자 처리:**
-- UserProfile이 없는 경우, 기본값(빈 프로필)을 챗봇에 전달하고 일반적인 추천 받음
-- 또는 프론트에서 "프로필을 먼저 설정해주세요" 안내 (정책 결정 필요)
+**예외 흐름:**
+- 챗봇 서버 timeout (8초 초과) → 504 + `CHATBOT_TIMEOUT` ("지금은 추천이 어려워요. 잠시 후 다시 시도해주세요.")
+- 챗봇이 반환한 복지 ID가 DB에 없음 → 해당 ID 누락하고 나머지만 반환 + 서버 로그
+- 비로그인 사용자가 챗봇 사용 시도 → 401 + `UNAUTHORIZED`
+
+**프로필 미설정 사용자 처리:** UserProfile이 없는 경우, 빈 프로필을 챗봇에 전달하고 일반적인 추천 받음 (Phase 5 직전 최종 확정).
 
 ---
 
-### 3️⃣ 카테고리 기반 탐색 (Alternative Flow)
+### 3️⃣ 카테고리 / 키워드 / 조건 검색 (Search & Filter Flow)
 
 ```mermaid
 sequenceDiagram
@@ -118,18 +180,35 @@ sequenceDiagram
     participant BE as 백엔드
     participant DB as MySQL
 
-    User->>FE: 카테고리 "의료" 클릭
-    FE->>BE: GET /api/welfares?category=의료&page=0&size=10<br/>(JWT 선택)
-    alt 로그인 사용자
+    User->>FE: 검색 (keyword="병원비", category="의료" 등)
+    FE->>BE: GET /api/welfares?keyword=병원비&category=의료&applyMyProfile=true&page=0&size=10<br/>(JWT 선택)
+
+    alt 비로그인
+        BE->>DB: WelfareCommon 조회 (query params만, applyMyProfile 무시)
+    else 로그인 + applyMyProfile=true (기본)
         BE->>DB: UserProfile 조회
-        BE->>DB: WelfareCommon 조회<br/>(카테고리 + 프로필 조건)
-    else 비로그인 사용자
-        BE->>DB: WelfareCommon 조회 (카테고리만)
+        BE->>DB: WelfareCommon 조회<br/>(query params + 본인 프로필 자동 적용)
+    else 로그인 + applyMyProfile=false (가족/지인 검색)
+        BE->>DB: WelfareCommon 조회 (query params만 사용)
+    else 로그인 + 프로필 미설정
+        BE->>DB: WelfareCommon 조회 (applyMyProfile 강제 false)
     end
-    Note over DB: 4개 출처(중앙/지자체/민간/서울) 모두 통합 조회
+
+    Note over DB: 키워드 검색은 title + summary LIKE<br/>4개 출처(중앙/지자체/민간/서울) 통합 조회
     DB-->>BE: 페이지네이션된 복지 리스트
-    BE-->>FE: 200 OK + 카드 리스트<br/>(welfareType으로 출처 구분 가능)
+    BE-->>FE: 200 OK<br/>{ items: [WelfareSummaryDto + isBookmarked], page, size, totalCount, hasNext }
 ```
+
+**Query Parameters 의미:**
+- `keyword`: title/summary 부분 일치
+- `category`: 카테고리 code 단일 값
+- `region`: 지역명 (지자체/서울)
+- `welfareType`: `CENTRAL` / `LOCAL` / `PRIVATE` / `SEOUL`
+- `applyMyProfile`: 로그인 사용자 한정. 기본 `true`. 가족/지인 검색 시 `false`로 토글.
+
+**노년층 친화 사용 시나리오:**
+- 본인용 검색: 토글 ON (기본) → "내 조건에 맞는" 결과만
+- 가족/친구용: 토글 OFF → 자유 조건 검색 가능
 
 ---
 
@@ -144,14 +223,23 @@ sequenceDiagram
 
     User->>FE: 마이페이지 진입
     FE->>BE: GET /api/users/me/profile (JWT)
-    BE->>DB: UserProfile 조회 (없으면 빈 객체)
-    BE-->>FE: 200 OK + 프로필
+    BE->>DB: UserProfile 조회
+    DB-->>BE: 프로필 (없으면 빈 객체)
+    BE-->>FE: 200 OK<br/>UserProfileDto + isCompleted: boolean
+
+    alt isCompleted=false (한 번도 저장 안 함)
+        FE->>User: "프로필을 입력해주세요" 강제 입력 화면
+    else isCompleted=true
+        FE->>User: 프로필 카드 + 수정 버튼
+    end
 
     User->>FE: 토글 UI로 정보 수정<br/>(독거, 장애, 다자녀 등)
-    FE->>BE: PUT /api/users/me/profile (JWT, 변경된 필드)
-    BE->>DB: UserProfile upsert
+    FE->>BE: PUT /api/users/me/profile (JWT, 변경된 필드만)
+    BE->>DB: UserProfile upsert (요청에 없는 필드는 변경 없음)
     BE-->>FE: 200 OK + 갱신된 프로필
 ```
+
+> PUT 동작: 요청에 포함되지 않은 필드는 변경 없음. 명시적 `null`은 비움.
 
 ---
 
@@ -165,25 +253,92 @@ sequenceDiagram
     participant DB as MySQL
 
     User->>FE: 복지 카드 클릭
-    FE->>BE: GET /api/welfares/{id}
+    FE->>BE: GET /api/welfares/{id} (JWT 선택)
     BE->>DB: WelfareCommon + 해당 자식 fetch join<br/>(welfareType에 따라 Central/Local/Private/Seoul 중 1개)
+    alt 로그인
+        BE->>DB: 해당 user의 Bookmark 존재 여부 확인
+    end
     DB-->>BE: 통합 데이터
-    BE-->>FE: 200 OK + 상세 정보<br/>(자식별 다른 필드 포함)
+    BE-->>FE: 200 OK + WelfareDetailDto<br/>(자식별 필드 + isBookmarked)
+
+    alt isBookmarked=true
+        FE->>User: "저장됨" 버튼 표시
+    else
+        FE->>User: "저장하기" 버튼 표시
+    end
 
     User->>FE: "저장하기" 클릭
     FE->>BE: POST /api/bookmarks/{welfareId} (JWT)
     BE->>DB: Bookmark 저장 (User ↔ WelfareCommon)
-    BE-->>FE: 200 OK
+    BE-->>FE: 200 OK { bookmarkId } (이미 있으면 idempotent)
 
     User->>FE: 마이페이지 → "내 북마크"
-    FE->>BE: GET /api/bookmarks (JWT)
+    FE->>BE: GET /api/bookmarks (JWT, page=0, size=10)
     BE->>DB: Bookmark + WelfareCommon 조인 조회
-    BE-->>FE: 200 OK + 북마크 리스트
+    BE-->>FE: 200 OK + 북마크 리스트 (페이지네이션)
 ```
 
 **예외 흐름:**
-- 존재하지 않는 welfareId 북마크 시도 → 404 + "해당 복지 정보가 없습니다"
-- 이미 북마크한 항목 다시 추가 시 → 200 (idempotent) 또는 409 (정책 결정)
+- 존재하지 않는 welfareId 북마크 시도 → 404 + `WELFARE_NOT_FOUND`
+- 이미 북마크한 항목 다시 추가 시 → 200 (idempotent)
+
+---
+
+### 6️⃣ 비밀번호 변경 (Password Change Flow)
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant FE as 프론트엔드
+    participant BE as 백엔드
+    participant DB as MySQL
+
+    User->>FE: 비밀번호 변경 폼<br/>(현재 비밀번호, 새 비밀번호)
+    FE->>BE: PUT /api/users/me/password (JWT)<br/>{ currentPassword, newPassword }
+    BE->>DB: User 조회 → currentPassword BCrypt 검증
+
+    alt 현재 비밀번호 불일치
+        BE-->>FE: 400 PASSWORD_MISMATCH<br/>"현재 비밀번호가 일치하지 않습니다"
+    else 검증 통과
+        BE->>DB: password BCrypt 해싱 후 갱신
+        BE->>DB: 해당 user의 RefreshToken row 일괄 삭제<br/>(다중 기기 모두 무효화)
+        BE-->>FE: 200 OK { changed: true,<br/>message: "비밀번호가 변경되었어요.<br/>다른 기기는 다시 로그인이 필요해요." }
+        FE->>User: 토스트/모달로 안내 메시지 표시
+    end
+```
+
+**다중 기기 정책:**
+- 비밀번호 변경 시 해당 user의 **모든** RefreshToken row 삭제 → 다른 기기에서 다음 access 만료 시 자동으로 `INVALID_REFRESH_TOKEN` 응답 → 재로그인 유도
+- 현재 기기의 access도 만료 후 동일 처리되지만, 보안상 권장은 **클라이언트가 즉시 재로그인 화면으로 이동**
+
+---
+
+### 7️⃣ 회원 탈퇴 (Withdrawal Flow — Hard Delete + Cascade)
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant FE as 프론트엔드
+    participant BE as 백엔드
+    participant DB as MySQL
+
+    User->>FE: 마이페이지 → "회원 탈퇴" 버튼
+    FE->>User: 확인 모달 ("정말 탈퇴하시겠어요?<br/>모든 데이터가 삭제되며 복구할 수 없어요")
+    User->>FE: 확인
+    FE->>BE: DELETE /api/users/me (JWT)
+    BE->>BE: JWT에서 userId 추출
+    BE->>DB: User 삭제 (cascade)
+    Note over DB: cascade 대상:<br/>- UserProfile (1:1)<br/>- Bookmark (1:N)<br/>- RefreshToken (1:N)
+    DB-->>BE: 삭제 완료
+    BE-->>FE: 200 OK { withdrawn: true }
+    FE->>FE: localStorage 비우기 + sessionStorage 삭제
+    FE->>User: 탈퇴 완료 메시지 → 로그인 화면 이동
+```
+
+**정책:**
+- **Hard Delete** — Soft Delete 미사용. 시연용이라 단순화.
+- 삭제된 사용자는 같은 이메일로 **재가입 가능** (Hard Delete이므로 unique 제약 충돌 없음)
+- 카테고리/복지 데이터는 사용자와 무관 — cascade 대상 X
 
 ---
 
@@ -218,3 +373,5 @@ sequenceDiagram
 4. **응답 데이터 페이지네이션** — 한 번에 너무 많은 정보 X (인지 부하 고려)
 5. **시연 가짜 사용자가 핵심** — 시드 데이터 다양성 확보 필수
 6. **4개 출처 통합 조회** — 사용자에게는 단일 리스트로 보이지만, 내부적으로는 부모/자식 분리 구조
+7. **검색 토글(`applyMyProfile`)** — 본인용/가족용 검색 분리, 노년층이 가족 위해 검색하는 패턴 지원
+8. **conversationId는 sessionStorage 기반** — 페이지 이동 OK, 창 닫기/로그아웃 시 자동 종료

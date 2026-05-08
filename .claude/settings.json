@@ -45,6 +45,12 @@
       "Edit(**/secret/**)",
 
       "mcp__computer-use__*"
-    ]
+    ] 
+  },
+
+  "git" : {
+    "coAuthor": false
   }
+
+  
 }

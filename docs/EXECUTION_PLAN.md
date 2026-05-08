@@ -73,6 +73,8 @@
   - `User` (인증 정보: email, password, role)
   - `UserProfile` (맞춤 정보: 거주지, 가구형태, 소득유형, 각종 boolean 플래그)
   - `User` ↔ `UserProfile` 1:1 매핑
+  - `RefreshToken` (user_id FK, token_hash UK, expires_at) — User ↔ RefreshToken 1:N
+  - User cascade 설정: `@OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)` for UserProfile/Bookmark/RefreshToken
 
 - [ ] **Welfare 도메인 엔티티 구현 (상속 매핑) ⭐**
   - `WelfareCommon` (공통 부모 — id, title, summary, organization, target, applicationMethod, welfare_type 등)
@@ -126,9 +128,16 @@
 - [ ] **JWT 인증 필터** — 요청 헤더의 `Authorization: Bearer ...`에서 토큰 추출 후 인증 컨텍스트 등록
 - [ ] **회원가입 API**: `POST /api/auth/signup`
   - 이메일/비밀번호 검증, 중복 체크, BCrypt 해싱 후 저장
+  - 가입 즉시 access + refresh 발급 (RefreshToken row 신규)
 - [ ] **로그인 API**: `POST /api/auth/login`
-  - 이메일/비밀번호 검증 → JWT 발급
-- [ ] **토큰 갱신 API** (선택): `POST /api/auth/refresh`
+  - 이메일/비밀번호 검증 → access + refresh 발급 (RefreshToken row 신규)
+- [ ] **토큰 갱신 API**: `POST /api/auth/refresh`
+  - Refresh Token Rotation 구현 — 이전 token_hash row 삭제 후 새 access + refresh 발급
+  - 위조/만료 시 401 `INVALID_REFRESH_TOKEN`
+- [ ] **로그아웃 API**: `POST /api/auth/logout`
+  - 해당 user의 RefreshToken row 일괄 삭제 (다중 기기 일괄 로그아웃)
+- [ ] JWT 만료시간 정책: access 1h / refresh 7d
+- [ ] 만료된 RefreshToken row 정리는 MVP에서 진행하지 않음 (누적 허용). v2에서 스케줄러로 정리 검토.
 - [ ] 인증 필요 / 공개 엔드포인트 구분 (SecurityConfig의 permitAll/authenticated)
 - [ ] **테스트 작성**:
   - 회원가입 정상 플로우, 중복 이메일 예외
@@ -150,24 +159,36 @@
 
 ### 작업 항목
 
-#### 4-1. UserProfile API
+#### 4-1. UserProfile / User API
 - [ ] `GET /api/users/me/profile` — 내 프로필 조회
+  - 응답에 `isCompleted: boolean` 포함 (한 번이라도 저장됐는지)
 - [ ] `PUT /api/users/me/profile` — 내 프로필 수정 (없으면 생성)
+  - 요청에 없는 필드는 변경 X, 명시적 `null`은 비움
+- [ ] `PUT /api/users/me/password` — 비밀번호 변경
+  - 현재 비밀번호 BCrypt 검증 → 새 비밀번호 해싱 후 갱신
+  - 해당 user의 RefreshToken row 일괄 삭제 (다중 기기 무효화)
+  - 응답 메시지에 "다른 기기는 다시 로그인이 필요해요" 안내 포함
+- [ ] `DELETE /api/users/me` — 회원 탈퇴 (Hard Delete + Cascade)
+  - User + UserProfile + Bookmark + RefreshToken 일괄 삭제
 - [ ] DTO 분리 (Entity 직접 노출 금지)
 - [ ] 단위/통합 테스트 작성
 
 #### 4-2. Welfare 통합 조회 API
-- [ ] `GET /api/welfares` — 카테고리 + 프로필 조건 기반 동적 필터링
-  - QueryParam: `category`, `region`, `welfareType`, `page`, `size`
-  - 로그인 사용자: 자동으로 본인 프로필 조건 적용
-  - 비로그인 또는 명시적 비활성화: 카테고리만으로 조회
+- [ ] `GET /api/welfares` — 키워드 + 카테고리 + 프로필 조건 기반 동적 필터링
+  - QueryParam: `keyword`, `category`, `region`, `welfareType`, `applyMyProfile`, `page`, `size`
+  - **키워드 검색 대상 컬럼**: `WelfareCommon.title`, `WelfareCommon.summary` (LIKE %keyword%)
+  - 로그인 + `applyMyProfile=true`(기본): 본인 프로필 조건 자동 적용
+  - 로그인 + `applyMyProfile=false`: query params만 사용 (가족/지인 검색 시나리오)
+  - 비로그인: applyMyProfile 무시, query params만 사용
   - **응답: 4개 출처 모두 통합된 결과** (welfare_type으로 출처 구분)
+  - `WelfareSummaryDto`에 `isBookmarked` 필드 포함 (로그인 시 본인 기준 / 비로그인 시 false)
 - [ ] `GET /api/welfares/{id}` — 상세 조회
   - 부모(`WelfareCommon`) + 해당 자식 엔티티 정보 포함
   - 자식 종류별로 다른 필드 반환 (DTO에서 분기 처리 또는 sealed type)
+  - `isBookmarked` 필드 포함
 - [ ] 페이지네이션 적용 (`Pageable`)
 - [ ] **N+1 쿼리 점검** (출처별 자식 테이블 fetch join 또는 EntityGraph)
-- [ ] 단위/통합 테스트 작성 (4개 출처 모두 검증되도록)
+- [ ] 단위/통합 테스트 작성 (4개 출처 모두 + applyMyProfile 토글 ON/OFF 검증)
 
 #### 4-3. Bookmark API
 - [ ] `POST /api/bookmarks/{welfareId}` — 북마크 추가
@@ -181,6 +202,8 @@
 - 통일 응답 포맷으로 200/4xx 응답 일관성 확인
 - 시드 데이터 기반으로 가짜 사용자 A의 프로필 조건에 따라 다른 복지 리스트 반환됨을 확인
 - **4개 출처(중앙/지자체/민간/서울)의 데이터가 모두 통합 조회 결과에 포함되는지 확인**
+- `applyMyProfile=false`로 본인 조건 무시 동작 확인 (가족 검색 시나리오)
+- 키워드 검색이 title + summary에서만 동작하는지 확인 (targetAudience 미포함)
 - `./gradlew test` 전체 통과
 
 ### 의존성 / 리스크
@@ -203,12 +226,14 @@
   - 백엔드 처리:
     1. JWT에서 userId 추출
     2. UserProfile 조회
-    3. 챗봇 서버에 메시지+프로필 전달
-    4. 챗봇 응답 수신 → 추천 복지 ID 리스트 → DB에서 Welfare 상세 조회
-    5. 통합 응답 반환
-- [ ] **타임아웃 설정** (8초)
+    3. `conversationId`가 없으면 UUID 발급 (백엔드 책임), 있으면 그대로 전달
+    4. 챗봇 서버에 `{ message, conversationId, userProfile }` 전달
+    5. 챗봇 응답 수신 → 추천 복지 ID 리스트 → DB에서 Welfare 상세 조회
+    6. `{ reply, welfares, conversationId }` 통합 응답 반환
+  - **conversationId 저장 책임**: MOZI 백엔드는 저장 X (브릿지). 챗봇 서버가 자체 보관.
+  - 클라이언트는 `sessionStorage`에 conversationId 보관 (페이지 이동/복귀 시 유지, 창 닫기/로그아웃 시 자동/수동 삭제)
+- [ ] **타임아웃 설정** (8초) → 초과 시 `CHATBOT_TIMEOUT` (504)
 - [ ] **에러 처리**: 챗봇 서버 응답 실패 시 사용자 친화적 메시지 반환
-- [ ] (선택) ChatLog 엔티티에 대화 이력 저장 (Phase 0에서 결정한 대로 — 권장은 저장 X)
 - [ ] 단위 테스트 (Mock 사용)
 
 ### 검증 ✅
@@ -231,9 +256,13 @@
   - `@Operation`, `@Schema` 어노테이션으로 명세 보강
 - [ ] **API_SPEC.md 자동 생성/수동 정리** — Markdown 표 형식
   - Claude Code에게 "전체 컨트롤러 스캔 후 API 명세 표로 추출" 요청
-- [ ] **CORS 설정** — 프론트엔드 개발 서버(예: `http://localhost:3000`) 허용
+- [ ] **CORS 설정**
+  - 허용 Origin: `http://localhost:3000` (프론트 개발), 추후 배포 도메인 추가
+  - 허용 Method: GET, POST, PUT, DELETE, OPTIONS
+  - 허용 Header: `Authorization`, `Content-Type`
 - [ ] **에러 핸들링 고도화**
   - 모든 예외 케이스에 대해 통일된 에러 코드 + 사용자 친화 메시지 매핑
+  - `VALIDATION_FAILED` 응답에 `fields` 객체 포함 (필드별 에러 메시지)
   - 에러 코드 표 정리 (`docs/ERROR_CODES.md`)
 - [ ] **로깅 정책 정리** — 요청/응답, 예외, 외부 호출 로그 레벨 통일
 - [ ] **README.md 작성** — 프로젝트 실행 방법, API 문서 링크, 환경 변수 설명

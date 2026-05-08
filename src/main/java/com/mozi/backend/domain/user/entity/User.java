@@ -1,5 +1,6 @@
 package com.mozi.backend.domain.user.entity;
 
+import com.mozi.backend.domain.bookmark.entity.Bookmark;
 import com.mozi.backend.global.common.BaseEntity;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -26,7 +27,7 @@ import java.util.List;
  *
  * 회원가입 시 생성되며 이메일/비밀번호/권한만 보관한다. 거주지·가구형태 같은
  * 맞춤 추천용 정보는 UserProfile로 분리해 1:1로 연결한다. 회원 탈퇴 시 cascade로
- * UserProfile/RefreshToken을 함께 삭제(Hard Delete) — ERD §4-2 (H) 정책.
+ * UserProfile/RefreshToken/Bookmark를 함께 삭제(Hard Delete) — ERD §4-2 (H) 정책.
  *
  * 테이블명을 "users"로 둔 이유: MySQL의 USER가 reserved keyword라 native query에서
  * 백틱이 필요해 안전하게 복수형으로 회피.
@@ -60,6 +61,9 @@ public class User extends BaseEntity {
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<RefreshToken> refreshTokens = new ArrayList<>();
 
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private List<Bookmark> bookmarks = new ArrayList<>();
+
     private User(String email, String hashedPassword, Role role) {
         this.email = email;
         this.password = hashedPassword;
@@ -83,5 +87,6 @@ public class User extends BaseEntity {
 }
 // 이 클래스의 역할: 인증 + 권한의 단일 진실 원천.
 // UserProfile은 Lazy creation(첫 PUT 호출 시 생성)이라 가입 직후엔 null.
-// Bookmark cascade 매핑은 Phase 2-3에서 Bookmark 엔티티 추가 시 함께 보강.
+// Bookmark cascade 매핑까지 포함되어 ERD §4-2 (H) 정책 완성:
+// 탈퇴 시 UserProfile/RefreshToken/Bookmark 모두 일괄 삭제.
 // password 컬럼 길이가 100인 이유: BCrypt 해시 결과는 60자라 여유 두고 100으로.

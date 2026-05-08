@@ -190,6 +190,12 @@ erDiagram
 > - 서울복지포털 데이터: `detail_content`, `INTRS_THEMA_CD`, `FMLY_CIRC_CD` 등 **다른 명명/구조** 사용
 > - → 출처 자체가 다른 사이트이므로 **데이터 규격이 근본적으로 상이함**
 
+> 📝 **2026-05-08 업데이트**: MVP 단순화를 위해 서울 데이터의 컬럼명을 시드 단계에서 정규화함.
+> - `INTRS_THEMA_CD` → `interest_theme_code`
+> - `FMLY_CIRC_CD` → `household_status_code`
+> - 원본 보존: `seed-data/welfare-crawled/full/seoul-original.json` (또는 git history)
+> - 시드 어댑터에서 출처별 분기 불필요.
+
 ---
 
 ## 🛠️ 3. 백엔드 리팩토링 요구사항 (To-Be)
@@ -224,9 +230,13 @@ erDiagram
   - 단, fetch join 또는 `@EntityGraph`로 N+1 방지 필수
 
 ### 3. 코드성 데이터 처리
-- 샘플 데이터의 `interest_theme_code`, `household_status_code`(복지로), `INTRS_THEMA_CD`, `FMLY_CIRC_CD`(서울) 와 같은 콤마(,)로 구분된 텍스트 데이터는 정규화 위반이며 필터링 성능에 악영향을 미칩니다.
-- 출처별로 컬럼명이 다른 점도 주의(`interest_theme_code` vs `INTRS_THEMA_CD`) — **시드 적재 시 통일된 코드 체계로 정규화**하세요.
+- ~~샘플 데이터의 `interest_theme_code`, `household_status_code`(복지로), `INTRS_THEMA_CD`, `FMLY_CIRC_CD`(서울) 와 같은 콤마(,)로 구분된 텍스트 데이터는 정규화 위반이며 필터링 성능에 악영향을 미칩니다.~~
+- ~~출처별로 컬럼명이 다른 점도 주의(`interest_theme_code` vs `INTRS_THEMA_CD`) — **시드 적재 시 통일된 코드 체계로 정규화**하세요.~~
 - 이를 Enum 타입이나 별도의 공통 코드 테이블(`Category`, `Tag` 등) 및 매핑 테이블 구조로 분리하여 다대다(N:M) 검색이 가능하도록 설계하세요.
+- 출처별 컬럼명은 시드 데이터 정규화 단계에서 이미 통일됨
+  (서울 데이터의 `INTRS_THEMA_CD` → `interest_theme_code`로 일괄 변경 완료).
+- 시드 적재 시에는 단일 컬럼명으로 처리하면 됨.
+- 자세한 카테고리 코드 정의는 `docs/CATEGORY_REFERENCE.md` 참조.
 
 ### 4. 신규 연관 관계 추가 (UI/UX 반영)
 - 사용자가 특정 복지 정보를 찜할 수 있는 N:M 매핑 해소 테이블(`Bookmark` 등)을 반드시 새롭게 추가하여 설계하세요.
@@ -392,15 +402,14 @@ erDiagram
 - 구분 컬럼: `welfare_type` (Java enum `WelfareType { CENTRAL, LOCAL, PRIVATE, SEOUL }` → `@Enumerated(EnumType.STRING)`)
 - 4개 자식 모두 별도 테이블로 유지 (서울 데이터 통합 금지 — 본 문서 3-2 참고)
 
-#### (C) 컬럼명 통합 규칙 (출처별 차이 흡수)
-- 복지로 원본 키: `interest_theme_code`, `household_status_code`
-- 서울 원본 키: `INTRS_THEMA_CD`, `FMLY_CIRC_CD`
-- **DB**: `interest_theme_code` / `household_status_code` (snake_case)
+#### (C) 카테고리 코드 정규화 정책
+- **컬럼명 통일 (시드 데이터 사전 정규화 완료)**: 모든 출처가 `interest_theme_code` / `household_status_code` 사용 (snake_case).
+  - 서울 원본은 `INTRS_THEMA_CD` / `FMLY_CIRC_CD`였으나 시드 단계에서 일괄 변경 (2026-05-08, 18건).
+  - 원본 보존: `seed-data/welfare-crawled/full/seoul-original.json`
 - **Java**: `interestThemeCode` / `householdStatusCode` (camelCase)
-- 단, 위 두 컬럼은 **엔티티에 직접 두지 않는다** — 시드 어댑터(Phase 2)가 콤마 분리 텍스트를 파싱해 `Category` + `WelfareCategory`로 정규화한다.
-- 시드 어댑터는 출처별로 분리:
-  - 복지로용 어댑터: `interest_theme_code` / `household_status_code` → Category lookup
-  - 서울용 어댑터: `INTRS_THEMA_CD` / `FMLY_CIRC_CD` → 동일 Category lookup (코드 통일)
+- 위 두 컬럼은 **엔티티에 직접 두지 않는다**. 시드 어댑터가 콤마 분리 텍스트를 파싱해 `Category` + `WelfareCategory` N:M 매핑으로 정규화.
+- 출처별 분기 없이 **단일 시드 어댑터 로직**으로 처리.
+- 자세한 카테고리 코드 정의는 `docs/CATEGORY_REFERENCE.md` 참조.
 
 #### (D) 인덱스 (`@Table(indexes = ...)` 명시)
 | 테이블 | 컬럼 | 목적 |

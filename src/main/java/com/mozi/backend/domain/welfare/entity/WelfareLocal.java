@@ -47,7 +47,8 @@ public class WelfareLocal extends WelfareCommon {
     @Column(name = "support_details", columnDefinition = "LONGTEXT")
     private String supportDetails;
 
-    @Column(length = 100)
+    // 실측 데이터 max 279자 (여러 시·구 부서가 "|"로 연결된 케이스). 여유 두고 500.
+    @Column(length = 500)
     private String contact;
 
     @Column(name = "detail_url", length = 500)

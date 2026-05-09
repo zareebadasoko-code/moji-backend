@@ -15,6 +15,11 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
         format_sql: true
+        # 배치 INSERT/UPDATE 효율화 (시드 적재 + 향후 batch 작업 대비)
+        jdbc:
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
 
 server:
   port: 8080

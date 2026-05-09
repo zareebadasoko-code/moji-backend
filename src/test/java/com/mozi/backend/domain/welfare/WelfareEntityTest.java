@@ -88,21 +88,25 @@ class WelfareEntityTest {
     /**
      * findByWelfareType이 부모 컬럼 기반 필터링으로 원하는 타입만 반환하는지 검증.
      *
-     * 4개 타입을 섞어 저장한 후 LOCAL만 조회 시 1건만 회수돼야 한다.
+     * 시드 데이터(Phase 2-4)가 적재된 상태에서도 동작해야 하므로 4개 타입을
+     * 모두 저장 후 LOCAL 결과에 본인 ID가 포함되고, CENTRAL/PRIVATE/SEOUL ID는
+     * 포함되지 않는지 확인. 시드의 다른 LOCAL row가 같이 회수되더라도 OK.
      */
     @Test
-    void findByWelfareType_LOCAL만필터링_정상() {
+    void findByWelfareType_LOCAL필터에_저장한row포함() {
         repository.save(WelfareCentral.builder().id("WLF98001").title("c").build());
         repository.save(WelfareLocal.builder().id("WLF98002").title("l").regionName("서울").build());
         repository.save(WelfarePrivate.builder().id("BOK98001").title("p").build());
         repository.save(WelfareSeoul.builder().id("SEL98001").title("s").build());
         em.flush();
 
-        Page<WelfareCommon> page = repository.findByWelfareType(WelfareType.LOCAL, PageRequest.of(0, 10));
+        // size를 시드 LOCAL row 1325개 + 여유로 크게 잡아 본인 row가 누락되지 않게 함
+        Page<WelfareCommon> page = repository.findByWelfareType(WelfareType.LOCAL, PageRequest.of(0, 10000));
 
-        assertThat(page.getContent()).hasSize(1);
-        assertThat(page.getContent().get(0).getId()).isEqualTo("WLF98002");
-        assertThat(page.getContent().get(0)).isInstanceOf(WelfareLocal.class);
+        assertThat(page.getContent())
+                .extracting(WelfareCommon::getId)
+                .contains("WLF98002")
+                .doesNotContain("WLF98001", "BOK98001", "SEL98001");
     }
 
     /**

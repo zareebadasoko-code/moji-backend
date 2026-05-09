@@ -345,7 +345,7 @@ erDiagram
         TEXT support_type
         LONGTEXT selection_criteria
         LONGTEXT support_details
-        VARCHAR(100) contact
+        VARCHAR(500) contact "다중 부서 연결 케이스 대응 (실측 max 279)"
         VARCHAR(500) detail_url
         VARCHAR(100) support_cycle
     }

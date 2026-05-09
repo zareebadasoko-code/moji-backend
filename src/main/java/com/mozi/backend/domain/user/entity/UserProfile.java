@@ -99,6 +99,51 @@ public class UserProfile extends BaseEntity {
     public static UserProfile emptyFor(User user) {
         return new UserProfile(user);
     }
+
+    /**
+     * 시드 데이터 적재 전용 정적 팩토리 — 모든 필드를 한 번에 채워 생성.
+     *
+     * Phase 2-4의 UserSeedLoader가 시연 시나리오에 맞춘 가짜 사용자의
+     * 프로필을 즉시 완성된 상태로 만들기 위해 사용한다. 일반 사용자 흐름
+     * (PUT 부분 갱신)은 별도 메서드(Phase 4 도입 예정)로 처리.
+     *
+     * @param user 영속화된 User
+     * @param birthDate 생년월일 (nullable)
+     * @param gender 성별 (M/F/NONE, nullable)
+     * @param sido 거주 시도
+     * @param sigungu 거주 시군구
+     * @param incomeType 소득 유형 (예: "기초연금수급자")
+     * @param householdType 가구 형태 (예: "독거", "부부")
+     * @param isLivingAlone 독거 여부
+     * @param isDisabled 장애 여부
+     * @param isSingleParentGrandparent 한부모·조손 여부
+     * @param isMultiChild 다자녀 여부
+     * @param isMulticulturalNorthDefector 다문화·탈북민 여부
+     * @param isVeteran 보훈대상자 여부
+     * @return 모든 필드가 채워진 UserProfile
+     */
+    public static UserProfile fullFor(User user,
+                                      LocalDate birthDate, Gender gender,
+                                      String sido, String sigungu,
+                                      String incomeType, String householdType,
+                                      boolean isLivingAlone, boolean isDisabled,
+                                      boolean isSingleParentGrandparent, boolean isMultiChild,
+                                      boolean isMulticulturalNorthDefector, boolean isVeteran) {
+        UserProfile profile = new UserProfile(user);
+        profile.birthDate = birthDate;
+        profile.gender = gender;
+        profile.sido = sido;
+        profile.sigungu = sigungu;
+        profile.incomeType = incomeType;
+        profile.householdType = householdType;
+        profile.isLivingAlone = isLivingAlone;
+        profile.isDisabled = isDisabled;
+        profile.isSingleParentGrandparent = isSingleParentGrandparent;
+        profile.isMultiChild = isMultiChild;
+        profile.isMulticulturalNorthDefector = isMulticulturalNorthDefector;
+        profile.isVeteran = isVeteran;
+        return profile;
+    }
 }
 // 이 클래스의 역할: 추천에 쓰일 사용자 맞춤 조건 보관.
 // Lazy creation 정책: 회원가입 직후엔 row 없음 → GET 시 빈 객체 응답 + isCompleted=false.

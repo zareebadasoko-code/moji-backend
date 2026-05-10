@@ -84,6 +84,19 @@ public class User extends BaseEntity {
     public static User of(String email, String hashedPassword) {
         return new User(email, hashedPassword, Role.USER);
     }
+
+    /**
+     * 비밀번호를 변경한다 (Setter 회피).
+     *
+     * 호출자는 반드시 BCrypt로 해싱된 값을 전달해야 한다. 엔티티는 해싱
+     * 책임을 지지 않으며 평문이 도메인 엔티티로 흘러들지 않게 가드 역할만 한다.
+     * 트랜잭션 컨텍스트에서 호출 시 dirty checking이 UPDATE 쿼리를 자동 발행.
+     *
+     * @param hashedNewPassword BCrypt 해싱된 새 비밀번호 (평문 X)
+     */
+    public void changePassword(String hashedNewPassword) {
+        this.password = hashedNewPassword;
+    }
 }
 // 이 클래스의 역할: 인증 + 권한의 단일 진실 원천.
 // UserProfile은 Lazy creation(첫 PUT 호출 시 생성)이라 가입 직후엔 null.

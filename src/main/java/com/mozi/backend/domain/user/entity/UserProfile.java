@@ -1,5 +1,6 @@
 package com.mozi.backend.domain.user.entity;
 
+import com.mozi.backend.domain.user.dto.UserProfileUpdateRequest;
 import com.mozi.backend.global.common.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -143,6 +144,40 @@ public class UserProfile extends BaseEntity {
         profile.isMulticulturalNorthDefector = isMulticulturalNorthDefector;
         profile.isVeteran = isVeteran;
         return profile;
+    }
+
+    /**
+     * 부분 갱신 요청을 적용한다 (PATCH-like 동작).
+     *
+     * 각 필드는 단순 null/value 의미로 처리:
+     *  - request 필드가 null (요청 본문에 키 없음 또는 명시적 null) → 무변경
+     *  - value → 해당 값으로 갱신
+     *
+     * Jackson의 absent vs explicit null 구분 한계로 "필드 클리어" 동작은 지원하지 않는다.
+     * 한 번 채워진 필드는 새 값이 들어와야 변경된다. boolean 6종은 Boolean(박싱) 타입으로
+     * 받아 null=무변경 의미를 표현.
+     *
+     * Setter 회피 정책상 외부에서 필드를 직접 set하지 않고 이 메서드를 통해서만
+     * 갱신하도록 강제한다. 호출자(UserProfileService)는 이미 영속화된 엔티티를
+     * 트랜잭션 안에서 호출하면 dirty checking으로 자동 UPDATE 발행.
+     *
+     * @param request 부분 갱신 요청 (nullable 필드)
+     */
+    public void applyUpdate(UserProfileUpdateRequest request) {
+        // null = 무변경 / value = 갱신. 단순 if 분기로 통일.
+        if (request.birthDate() != null) this.birthDate = request.birthDate();
+        if (request.gender() != null) this.gender = request.gender();
+        if (request.sido() != null) this.sido = request.sido();
+        if (request.sigungu() != null) this.sigungu = request.sigungu();
+        if (request.incomeType() != null) this.incomeType = request.incomeType();
+        if (request.householdType() != null) this.householdType = request.householdType();
+        // boolean 6종도 동일 — null=무변경, true/false=명시적 갱신
+        if (request.isLivingAlone() != null) this.isLivingAlone = request.isLivingAlone();
+        if (request.isDisabled() != null) this.isDisabled = request.isDisabled();
+        if (request.isSingleParentGrandparent() != null) this.isSingleParentGrandparent = request.isSingleParentGrandparent();
+        if (request.isMultiChild() != null) this.isMultiChild = request.isMultiChild();
+        if (request.isMulticulturalNorthDefector() != null) this.isMulticulturalNorthDefector = request.isMulticulturalNorthDefector();
+        if (request.isVeteran() != null) this.isVeteran = request.isVeteran();
     }
 }
 // 이 클래스의 역할: 추천에 쓰일 사용자 맞춤 조건 보관.

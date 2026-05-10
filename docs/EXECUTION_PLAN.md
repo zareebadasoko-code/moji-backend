@@ -192,11 +192,11 @@
 - [x] `GET /api/categories?type=THEME|STATUS` — 카테고리 마스터 조회 (type 필수, 22행 시드 기반)
 
 #### 4-3. Bookmark API
-- [ ] `POST /api/bookmarks/{welfareId}` — 북마크 추가
-- [ ] `DELETE /api/bookmarks/{welfareId}` — 북마크 삭제
-- [ ] `GET /api/bookmarks` — 내 북마크 목록 조회 (페이지네이션)
-- [ ] 중복 북마크 시도 시 적절한 처리 (idempotent하게 200 또는 409)
-- [ ] 단위/통합 테스트 작성
+- [x] `POST /api/bookmarks/{welfareId}` — 북마크 추가 (idempotent, 응답 `{bookmarkId}`)
+- [x] `DELETE /api/bookmarks/{welfareId}` — 북마크 삭제 (응답 `{deleted: true}`, WELFARE_NOT_FOUND/BOOKMARK_NOT_FOUND 분리)
+- [x] `GET /api/bookmarks` — 내 북마크 목록 조회 (페이지네이션, PageResponse<WelfareSummaryDto>, isBookmarked=true 고정, createdAt DESC)
+- [x] 중복 북마크 시도 시 idempotent 처리 — 두 번 모두 200 + 같은 bookmarkId (API_SPEC 정합)
+- [x] 단위/통합 테스트 작성 — BookmarkServiceTest 10개 + BookmarkControllerIntegrationTest 11개
 
 ### 검증 ✅
 - Postman 또는 Swagger로 모든 엔드포인트 정상 호출 확인

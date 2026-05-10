@@ -202,7 +202,9 @@ GET /api/welfares?keyword=노인&category=의료&region=서울특별시&welfareT
 | `isMulticulturalNorthDefector` | `boolean` | 다문화·탈북민 |
 | `isVeteran` | `boolean` | 보훈대상자 |
 
-> 💡 **PUT 동작 정책**: 요청에 포함되지 않은 필드는 변경되지 않음. 명시적으로 `null`을 보내면 해당 필드가 비워짐.
+> 💡 **PUT 동작 정책 (MVP)**: 요청에 포함되지 않은 필드는 변경되지 않음. 명시적으로 `null`을 보내도 변경되지 않음(무변경).
+> Jackson record + nullable 필드 조합에서 absent와 explicit null을 구분할 수 없어 두 케이스를 모두 "무변경"으로 통일했다.
+> 한 번 채워진 필드는 새 값으로만 갱신 가능하며 클리어 동작은 미지원. 필요 시 향후 `JsonNullable` 라이브러리 도입 검토.
 
 ### 4-2. `WelfareSummaryDto` (목록·검색 카드용)
 | 필드 | 타입 |

@@ -160,18 +160,18 @@
 ### 작업 항목
 
 #### 4-1. UserProfile / User API
-- [ ] `GET /api/users/me/profile` — 내 프로필 조회
+- [x] `GET /api/users/me/profile` — 내 프로필 조회
   - 응답에 `isCompleted: boolean` 포함 (한 번이라도 저장됐는지)
-- [ ] `PUT /api/users/me/profile` — 내 프로필 수정 (없으면 생성)
-  - 요청에 없는 필드는 변경 X, 명시적 `null`은 비움
-- [ ] `PUT /api/users/me/password` — 비밀번호 변경
+- [x] `PUT /api/users/me/profile` — 내 프로필 수정 (없으면 생성)
+  - 요청에 없는 필드는 변경 X. 명시적 `null`도 무변경(옵션 C 정책 — Jackson record 한계로 absent vs explicit null 구분 불가, 클리어 동작 미지원)
+- [x] `PUT /api/users/me/password` — 비밀번호 변경
   - 현재 비밀번호 BCrypt 검증 → 새 비밀번호 해싱 후 갱신
   - 해당 user의 RefreshToken row 일괄 삭제 (다중 기기 무효화)
   - 응답 메시지에 "다른 기기는 다시 로그인이 필요해요" 안내 포함
-- [ ] `DELETE /api/users/me` — 회원 탈퇴 (Hard Delete + Cascade)
+- [x] `DELETE /api/users/me` — 회원 탈퇴 (Hard Delete + Cascade)
   - User + UserProfile + Bookmark + RefreshToken 일괄 삭제
-- [ ] DTO 분리 (Entity 직접 노출 금지)
-- [ ] 단위/통합 테스트 작성
+- [x] DTO 분리 (Entity 직접 노출 금지)
+- [x] 단위/통합 테스트 작성
 
 #### 4-2. Welfare 통합 조회 API
 - [ ] `GET /api/welfares` — 키워드 + 카테고리 + 프로필 조건 기반 동적 필터링

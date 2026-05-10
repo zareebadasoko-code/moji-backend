@@ -239,7 +239,9 @@ sequenceDiagram
     BE-->>FE: 200 OK + 갱신된 프로필
 ```
 
-> PUT 동작: 요청에 포함되지 않은 필드는 변경 없음. 명시적 `null`은 비움.
+> PUT 동작: 요청에 포함되지 않은 필드는 변경 없음. 명시적 `null`도 변경 없음(MVP 단계 정책).
+> Jackson record + nullable 필드 조합에서 absent와 explicit null을 구분할 수 없어 두 케이스를
+> 모두 "무변경"으로 통일했다. 필드 클리어가 필요해지면 향후 `JsonNullable` 라이브러리 도입 검토.
 
 ---
 

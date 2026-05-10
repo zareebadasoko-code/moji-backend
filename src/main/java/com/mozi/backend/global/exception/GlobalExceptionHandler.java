@@ -6,8 +6,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -61,7 +63,44 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 위 두 핸들러로 잡히지 않은 모든 예외의 fallback.
+     * 필수 @RequestParam 누락 처리.
+     *
+     * 예: GET /api/categories에서 type 파라미터 미지정 시 발생. 500이 아닌 400으로
+     * 응답하고 fields 맵에 누락된 파라미터 이름을 담아 클라이언트가 어떤 입력이 비어 있는지
+     * 즉시 인지할 수 있게 한다.
+     *
+     * @param e Spring이 생성한 누락 예외
+     * @return ApiResponse.validationError + HTTP 400
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMissingParam(MissingServletRequestParameterException e) {
+        Map<String, String> fields = new HashMap<>();
+        fields.put(e.getParameterName(), "필수 파라미터예요.");
+        log.warn("Missing required param: {}", e.getParameterName());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.validationError("필수 입력값이 빠졌어요.", fields));
+    }
+
+    /**
+     * @RequestParam의 enum 값 매핑 실패 처리.
+     *
+     * 예: GET /api/categories?type=WRONG 같은 잘못된 enum 값. 500이 아닌 400으로
+     * 응답해 클라이언트가 잘못된 입력을 알 수 있게 한다.
+     *
+     * @param e Spring이 생성한 매핑 실패 예외
+     * @return ApiResponse.validationError + HTTP 400
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+        Map<String, String> fields = new HashMap<>();
+        fields.put(e.getName(), "허용되지 않는 값이에요.");
+        log.warn("Type mismatch on param '{}': value={}", e.getName(), e.getValue());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.validationError("입력값을 확인해주세요.", fields));
+    }
+
+    /**
+     * 위 핸들러들로 잡히지 않은 모든 예외의 fallback.
      *
      * 보안상 사용자에게는 친화적 한글 메시지만 보여주고, 실제 스택 트레이스는
      * 서버 로그에만 기록한다 (내부 구조/SQL/스택 노출 방지).

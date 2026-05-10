@@ -202,7 +202,7 @@ sequenceDiagram
 **Query Parameters 의미:**
 - `keyword`: title/summary 부분 일치
 - `category`: 카테고리 code 단일 값
-- `region`: 지역명 (지자체/서울)
+- `region`: 지역명. CENTRAL/PRIVATE는 region 무관하게 항상 포함, LOCAL은 regionName LIKE 매칭, SEOUL은 region에 "서울" 포함 시에만 통과 (자세한 동작은 API_SPEC_DRAFT §3-3)
 - `welfareType`: `CENTRAL` / `LOCAL` / `PRIVATE` / `SEOUL`
 - `applyMyProfile`: 로그인 사용자 한정. 기본 `true`. 가족/지인 검색 시 `false`로 토글.
 

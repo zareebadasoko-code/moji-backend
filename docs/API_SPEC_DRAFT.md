@@ -112,7 +112,7 @@
 |---|---|---|---|---|
 | `keyword` | String | ❌ | 제목/요약 텍스트에서 부분 일치 검색 (LIKE %keyword%) | `병원비` |
 | `category` | String | ❌ | Category code 단일 값 | `의료` |
-| `region` | String | ❌ | 지역명 (지자체/서울 데이터에서 매칭) | `서울특별시` |
+| `region` | String | ❌ | 지역명. CENTRAL/PRIVATE는 region 무관하게 항상 포함, LOCAL은 regionName LIKE 매칭, SEOUL은 region에 "서울" 포함 시에만 통과 | `서울특별시` |
 | `welfareType` | enum | ❌ | `CENTRAL` / `LOCAL` / `PRIVATE` / `SEOUL` 중 하나 | `LOCAL` |
 | `applyMyProfile` | boolean | ❌ | 본인 프로필 조건 자동 적용 여부 (기본 `true`, 로그인 사용자에 한함) | `false` |
 | `page` | int | ❌ | 0부터 시작, 기본 0 | `0` |
@@ -145,11 +145,28 @@ GET /api/welfares
 > - 본인용 검색: 토글 ON (기본). "장애 있는 70세 노인용" 자동 필터.
 > - 가족/친구 검색: 토글 OFF. 다른 조건의 사람을 위해 자유 검색.
 
-### 3-3. 응답 정렬
+### 3-3. `region` 파라미터 동작 (출처별 분기)
+
+`region`은 **단순 AND 조건이 아니라 출처별로 다른 매칭 정책**을 적용한다 — 노년층 사용자가 "서울"로 검색해도 전국 단위 정부 사업이 보여야 한다는 UX 결정.
+
+| 출처 | region 동작 |
+|---|---|
+| `CENTRAL` | 전국 단위 사업 → region 무관하게 **항상 포함** |
+| `PRIVATE` | 민간 단체 사업 → region 무관하게 **항상 포함** |
+| `LOCAL` | `regionName LIKE %region%` 매칭하는 row만 |
+| `SEOUL` | region에 "서울" 문자열이 포함될 때만 모두 통과 (그 외 지역 입력 시 제외) |
+
+예시:
+- `region=서울` → CENTRAL + PRIVATE 전체 + LOCAL 서울 자치구 + SEOUL 전체
+- `region=경기` → CENTRAL + PRIVATE 전체 + LOCAL 경기도 시·군 + SEOUL 제외
+
+> ⚠️ region 컬럼은 LOCAL 자식에만 있어 CENTRAL/PRIVATE/SEOUL은 매칭 컬럼이 없다. 위 정책은 출처별 의미 차이(전국 vs 지자체)를 반영해 자동 분기 처리.
+
+### 3-4. 응답 정렬
 - 기본: 최신 등록순(`createdAt DESC`)
 - v2 후보: 인기순, 마감 임박순 (MVP에서는 미지원)
 
-### 3-4. 키워드 검색 대상 컬럼
+### 3-5. 키워드 검색 대상 컬럼
 - `WelfareCommon.title`
 - `WelfareCommon.summary`
 

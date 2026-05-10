@@ -5,6 +5,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+
+import java.util.Collection;
+import java.util.List;
 
 /**
  * Bookmark 영속성 접근 인터페이스.
@@ -50,6 +54,20 @@ public interface BookmarkRepository extends JpaRepository<Bookmark, Long> {
      */
     @Modifying
     void deleteByUser_IdAndWelfareCommon_Id(Long userId, String welfareId);
+
+    /**
+     * 사용자가 북마크한 welfare ID 중 주어진 ID 집합에 속하는 것들만 한 번에 조회.
+     *
+     * Phase 4-2 검색 응답의 isBookmarked 필드를 N+1 없이 채우기 위해 사용한다.
+     * 페이지 크기(최대 50) 단위로 한 번의 IN 쿼리로 처리하며, 결과 ID Set과 contains
+     * 체크로 각 row의 isBookmarked를 결정.
+     *
+     * @param userId 인증 사용자 PK
+     * @param welfareIds 검사 대상 복지 ID 목록
+     * @return 사용자가 북마크한 welfare ID 목록 (subset)
+     */
+    @Query("select b.welfareCommon.id from Bookmark b where b.user.id = :userId and b.welfareCommon.id in :welfareIds")
+    List<String> findWelfareIdsByUser_IdAndWelfareCommon_IdIn(Long userId, Collection<String> welfareIds);
 }
 // 이 인터페이스의 역할: 북마크 도메인의 단일 영속성 진입점.
 // Spring Data JPA 메서드명 규칙으로 쿼리 자동 생성 (별도 @Query 불필요).

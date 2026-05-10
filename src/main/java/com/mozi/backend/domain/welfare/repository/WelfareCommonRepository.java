@@ -5,6 +5,7 @@ import com.mozi.backend.domain.welfare.entity.WelfareType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 /**
  * Welfare 엔티티 영속성 접근 인터페이스 (부모 기준).
@@ -16,7 +17,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
  * 검색 API의 동적 조건(keyword + applyMyProfile + region 등) 조합 쿼리는
  * Phase 4에서 Specification 또는 QueryDSL로 별도 보강 예정.
  */
-public interface WelfareCommonRepository extends JpaRepository<WelfareCommon, String> {
+public interface WelfareCommonRepository extends JpaRepository<WelfareCommon, String>, JpaSpecificationExecutor<WelfareCommon> {
 
     /**
      * 출처 유형(welfare_type)으로 필터링한 페이지 조회.

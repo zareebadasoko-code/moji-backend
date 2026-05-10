@@ -174,21 +174,22 @@
 - [x] 단위/통합 테스트 작성
 
 #### 4-2. Welfare 통합 조회 API
-- [ ] `GET /api/welfares` — 키워드 + 카테고리 + 프로필 조건 기반 동적 필터링
+- [x] `GET /api/welfares` — 키워드 + 카테고리 + 프로필 조건 기반 동적 필터링
   - QueryParam: `keyword`, `category`, `region`, `welfareType`, `applyMyProfile`, `page`, `size`
   - **키워드 검색 대상 컬럼**: `WelfareCommon.title`, `WelfareCommon.summary` (LIKE %keyword%)
-  - 로그인 + `applyMyProfile=true`(기본): 본인 프로필 조건 자동 적용
+  - 로그인 + `applyMyProfile=true`(기본): 본인 프로필 조건 자동 적용 (boolean 5종 → STS001/003/004/005/006)
   - 로그인 + `applyMyProfile=false`: query params만 사용 (가족/지인 검색 시나리오)
   - 비로그인: applyMyProfile 무시, query params만 사용
   - **응답: 4개 출처 모두 통합된 결과** (welfare_type으로 출처 구분)
   - `WelfareSummaryDto`에 `isBookmarked` 필드 포함 (로그인 시 본인 기준 / 비로그인 시 false)
-- [ ] `GET /api/welfares/{id}` — 상세 조회
+- [x] `GET /api/welfares/{id}` — 상세 조회
   - 부모(`WelfareCommon`) + 해당 자식 엔티티 정보 포함
-  - 자식 종류별로 다른 필드 반환 (DTO에서 분기 처리 또는 sealed type)
+  - 자식 종류별 nullable detail 필드 (centralDetail/localDetail/privateDetail/seoulDetail) 중 1개만 채워짐
   - `isBookmarked` 필드 포함
-- [ ] 페이지네이션 적용 (`Pageable`)
-- [ ] **N+1 쿼리 점검** (출처별 자식 테이블 fetch join 또는 EntityGraph)
-- [ ] 단위/통합 테스트 작성 (4개 출처 모두 + applyMyProfile 토글 ON/OFF 검증)
+- [x] 페이지네이션 적용 (`Pageable`) — 커스텀 `PageResponse<T>` 래퍼 (`items/page/size/totalCount/hasNext`)
+- [x] **N+1 쿼리 점검** — 검색 결과 categories와 isBookmarked 모두 1회 IN 쿼리로 배치 lookup, `@EntityGraph(category)` 적용
+- [x] 단위/통합 테스트 작성 (4개 출처 모두 + applyMyProfile 토글 ON/OFF 검증)
+- [x] `GET /api/categories?type=THEME|STATUS` — 카테고리 마스터 조회 (type 필수, 22행 시드 기반)
 
 #### 4-3. Bookmark API
 - [ ] `POST /api/bookmarks/{welfareId}` — 북마크 추가

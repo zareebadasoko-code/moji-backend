@@ -81,7 +81,9 @@ public class SecurityConfig {
                                 "/api/auth/refresh"
                         ).permitAll()
                         .requestMatchers("/api/health").permitAll()
-                        // TODO Phase 4: 복지 검색 공개 엔드포인트(/api/welfare 류) permitAll 추가
+                        // Phase 4-2: 복지 검색·상세·카테고리는 비로그인도 접근 가능 (Optional auth)
+                        // 로그인 시 isBookmarked + applyMyProfile 자동 적용, 비로그인 시엔 무시
+                        .requestMatchers("/api/welfares", "/api/welfares/**", "/api/categories").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 

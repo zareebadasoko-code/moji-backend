@@ -3,6 +3,7 @@ package com.mozi.backend.domain.user.repository;
 import com.mozi.backend.domain.user.entity.RefreshToken;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
@@ -35,6 +36,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
      * @param userId 토큰을 소유한 사용자의 PK
      */
     @Modifying
+    @Transactional
     void deleteAllByUser_Id(Long userId);
 }
 // 이 인터페이스의 역할: Refresh Token의 단일 조회 + 일괄 삭제.

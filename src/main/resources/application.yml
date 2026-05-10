@@ -28,3 +28,7 @@ mozi:
   # 시드 데이터 적재 여부. 기본 OFF, local 프로파일에서만 true 로 override
   seed:
     enabled: false
+  # JWT 만료 정책 기본값 (secret은 보안상 application-local.yml 또는 환경변수에서만 주입)
+  jwt:
+    access-token-expiry-seconds: 3600     # 1h
+    refresh-token-expiry-seconds: 604800  # 7d

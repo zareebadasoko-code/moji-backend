@@ -123,23 +123,23 @@
 > ⚠️ 이 Phase가 Phase 4의 전제조건. 모든 사용자 데이터 접근에 인증이 필요함.
 
 ### 작업 항목
-- [ ] Spring Security 설정 (`SecurityConfig`)
-- [ ] **JWT 유틸 클래스** (토큰 생성, 검증, 파싱)
-- [ ] **JWT 인증 필터** — 요청 헤더의 `Authorization: Bearer ...`에서 토큰 추출 후 인증 컨텍스트 등록
-- [ ] **회원가입 API**: `POST /api/auth/signup`
+- [x] Spring Security 설정 (`SecurityConfig`)
+- [x] **JWT 유틸 클래스** (토큰 생성, 검증, 파싱)
+- [x] **JWT 인증 필터** — 요청 헤더의 `Authorization: Bearer ...`에서 토큰 추출 후 인증 컨텍스트 등록
+- [x] **회원가입 API**: `POST /api/auth/signup`
   - 이메일/비밀번호 검증, 중복 체크, BCrypt 해싱 후 저장
   - 가입 즉시 access + refresh 발급 (RefreshToken row 신규)
-- [ ] **로그인 API**: `POST /api/auth/login`
+- [x] **로그인 API**: `POST /api/auth/login`
   - 이메일/비밀번호 검증 → access + refresh 발급 (RefreshToken row 신규)
-- [ ] **토큰 갱신 API**: `POST /api/auth/refresh`
+- [x] **토큰 갱신 API**: `POST /api/auth/refresh`
   - Refresh Token Rotation 구현 — 이전 token_hash row 삭제 후 새 access + refresh 발급
   - 위조/만료 시 401 `INVALID_REFRESH_TOKEN`
-- [ ] **로그아웃 API**: `POST /api/auth/logout`
+- [x] **로그아웃 API**: `POST /api/auth/logout`
   - 해당 user의 RefreshToken row 일괄 삭제 (다중 기기 일괄 로그아웃)
-- [ ] JWT 만료시간 정책: access 1h / refresh 7d
-- [ ] 만료된 RefreshToken row 정리는 MVP에서 진행하지 않음 (누적 허용). v2에서 스케줄러로 정리 검토.
-- [ ] 인증 필요 / 공개 엔드포인트 구분 (SecurityConfig의 permitAll/authenticated)
-- [ ] **테스트 작성**:
+- [x] JWT 만료시간 정책: access 1h / refresh 7d
+- [x] 만료된 RefreshToken row 정리는 MVP에서 진행하지 않음 (누적 허용). v2에서 스케줄러로 정리 검토.
+- [x] 인증 필요 / 공개 엔드포인트 구분 (SecurityConfig의 permitAll/authenticated)
+- [x] **테스트 작성**:
   - 회원가입 정상 플로우, 중복 이메일 예외
   - 로그인 정상 플로우, 잘못된 비밀번호 예외
   - 보호된 엔드포인트에 토큰 없이 접근 → 401

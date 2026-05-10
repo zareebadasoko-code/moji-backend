@@ -19,10 +19,14 @@ repositories {
 
 dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-web'
-	// Phase 2-4: 시드 적재 시 BCryptPasswordEncoder 사용. Phase 3 진입 시 spring-boot-starter-security가 추가되면 transitive로 흡수됨.
-	implementation 'org.springframework.security:spring-security-crypto'
+	// Phase 3: 인증 스택 도입으로 spring-security-crypto는 spring-boot-starter-security에 transitive 포함되어 명시 불필요.
+	// JWT 발급/검증: jjwt 0.12.6 (Spring Boot 3.x / JDK 21 친화)
+	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
+	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
+	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'com.mysql:mysql-connector-j'
 	annotationProcessor 'org.projectlombok:lombok'

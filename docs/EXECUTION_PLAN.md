@@ -212,25 +212,26 @@
 ## Phase 5: 외부 통신 브릿지 (챗봇 연동)
 
 ### 작업 항목
-- [ ] **챗봇 통신 인터페이스 정의** (인터페이스 + 구현체)
+- [x] **챗봇 통신 인터페이스 정의** (인터페이스 + 구현체)
   - `ChatbotClient` 인터페이스
-  - `ChatbotClientImpl` 실 구현체 (`WebClient` 사용)
-  - `MockChatbotClient` Mock 구현체 (더미 응답)
-- [ ] **프로파일 분기**: `application-mock.yml` 활성화 시 Mock 빈 주입
-- [ ] **챗봇 연동 API**: `POST /api/chat`
-  - Request: `{ message: string, conversationId?: string }`
+  - `MockChatbotClient` Mock 구현체 (시드 기반 결정적 무작위 추천)
+  - 실 구현체(`RestChatbotClient`)는 챗봇 팀 서버 준비 후 별도 작업으로 추가 — `ChatbotClientConfig` 스켈레톤 + TODO 주석으로 준비
+- [x] **Mock/실 구현 토글**: `@ConditionalOnProperty(mozi.chatbot.mock-enabled)`로 분기. Mock + 실 모두 없으면 부팅 실패 (의도된 안전망)
+- [x] **챗봇 연동 API**: `POST /api/chat`
+  - Request: `{ message, conversationId? }`
   - 백엔드 처리:
-    1. JWT에서 userId 추출
-    2. UserProfile 조회
-    3. `conversationId`가 없으면 UUID 발급 (백엔드 책임), 있으면 그대로 전달
-    4. 챗봇 서버에 `{ message, conversationId, userProfile }` 전달
-    5. 챗봇 응답 수신 → 추천 복지 ID 리스트 → DB에서 Welfare 상세 조회
+    1. JWT에서 userId 추출 (인증 필수)
+    2. UserProfile 조회 (없으면 anonymous context)
+    3. `conversationId`가 없으면 UUID v4 발급 (백엔드 책임), 있으면 그대로 전달
+    4. 챗봇 서버에 `{ message, conversationId, user: {userId, profile} }` 전달
+    5. 챗봇 응답 `recommendedWelfareIds`를 4-2/4-3 N+1 회피 패턴으로 hydrate → `WelfareSummaryDto[]`
     6. `{ reply, welfares, conversationId }` 통합 응답 반환
   - **conversationId 저장 책임**: MOZI 백엔드는 저장 X (브릿지). 챗봇 서버가 자체 보관.
   - 클라이언트는 `sessionStorage`에 conversationId 보관 (페이지 이동/복귀 시 유지, 창 닫기/로그아웃 시 자동/수동 삭제)
-- [ ] **타임아웃 설정** (8초) → 초과 시 `CHATBOT_TIMEOUT` (504)
-- [ ] **에러 처리**: 챗봇 서버 응답 실패 시 사용자 친화적 메시지 반환
-- [ ] 단위 테스트 (Mock 사용)
+- [x] **타임아웃 설정** (8초) → `ChatbotTimeoutException` → 504 `CHATBOT_TIMEOUT`
+- [x] **에러 처리**: 3종 도메인 예외로 분리 — TIMEOUT(504) / UNAVAILABLE(503) / INVALID_RESPONSE(502)
+- [x] **외부 API 명세 문서 작성**: `docs/CHATBOT_API_CONTRACT.md` 신규 — 챗봇 팀이 우리 명세에 맞춰 구현
+- [x] 단위/통합 테스트 — MockChatbotClientTest 5개 + ChatServiceTest 10개 + ChatControllerIntegrationTest 8개
 
 ### 검증 ✅
 - Mock 서버 활성화 상태에서 `POST /api/chat` 호출 → 더미 추천 복지 리스트 반환

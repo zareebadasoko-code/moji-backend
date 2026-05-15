@@ -32,3 +32,11 @@ mozi:
   jwt:
     access-token-expiry-seconds: 3600     # 1h
     refresh-token-expiry-seconds: 604800  # 7d
+  # 챗봇 서버 연동 설정 (Phase 5)
+  # mock-enabled: true → MockChatbotClient 빈 활성 (시연·테스트용)
+  # mock-enabled: false → 실 구현체 빈 활성 (운영). 본 phase에선 미준비라 부팅 실패 의도된 안전망
+  chatbot:
+    mock-enabled: false
+    base-url: ${CHATBOT_BASE_URL:http://chatbot.internal/api}
+    timeout-seconds: 8
+    api-key: ${CHATBOT_API_KEY:}

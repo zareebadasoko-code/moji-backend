@@ -178,7 +178,37 @@ async function logout() {
 }
 ```
 
-비밀번호 변경 후에도 다른 기기의 토큰이 모두 무효화되므로, 변경 직후 "다른 기기는 다시 로그인이 필요해요" 토스트만 보여주면 된다.
+### 2-5. 비밀번호 변경 후 처리 ⚠️ 보안 권장
+
+백엔드는 비밀번호 변경 시 **본인의 모든 RefreshToken row를 삭제**하지만 access 토큰은 stateless JWT라 서버 측에서 무효화하지 못한다 — 즉 변경 직후에도 기존 access 토큰은 만료 시각(최대 1시간)까지 살아있다.
+
+**프론트 정책**: 비밀번호 변경 성공 응답을 받으면 **즉시 클라이언트 측에서 토큰을 클리어하고 로그인 페이지로 리다이렉트**한다. 도난당한 access 토큰이 한 시간 동안 살아남는 보안 갭을 막아준다.
+
+```javascript
+async function changePassword(currentPassword, newPassword) {
+  const res = await apiCall('/api/users/me/password', {
+    method: 'PUT',
+    body: JSON.stringify({ currentPassword, newPassword })
+  });
+
+  if (res.status === 'SUCCESS') {
+    // 1) 사용자에게 변경 완료 안내 (4초 토스트 권장 — 노년층 가독성)
+    toast(res.message);  // "비밀번호가 변경되었어요. 다른 기기는 다시 로그인이 필요해요."
+    // 2) 짧은 지연 후 토큰 클리어 + 로그인 페이지로
+    setTimeout(() => {
+      clearTokens();
+      navigate('/login', { state: { reason: 'password-changed' } });
+    }, 2000);
+  } else {
+    // PASSWORD_MISMATCH(400) / SAME_PASSWORD(400) / VALIDATION_FAILED(400)
+    handleError(res);
+  }
+}
+```
+
+> 백엔드 정책상 다른 기기는 access 만료(최대 1시간) 뒤 자연스럽게 끊긴다 — 별도 클라이언트 처리 X.
+
+
 
 ---
 

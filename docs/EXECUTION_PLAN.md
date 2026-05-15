@@ -13,8 +13,8 @@
 > ⚠️ 코드 작성 전 단계. 모든 산출물은 `docs/`에 저장.
 
 ### 작업 항목
-- [ ] PRD, USER_FLOW, ERD_REQUIREMENTS 문서 최종 검토
-- [ ] **ERD 최종안 작성** — `docs/ERD_REQUIREMENTS.md`의 To-Be 요구사항을 반영해 최종 ERD 도출
+- [x] PRD, USER_FLOW, ERD_REQUIREMENTS 문서 최종 검토
+- [x] **ERD 최종안 작성** — `docs/ERD_REQUIREMENTS.md`의 To-Be 요구사항을 반영해 최종 ERD 도출
   - User / UserProfile 분리 vs 통합 결정
   - **Welfare 상속 매핑**: `WelfareCommon`(부모) + 4개 자식 (`Central`, `Local`, `Private`, **`Seoul` 별도 유지**)
   - 상속 전략: `JOINED` 권장
@@ -22,10 +22,10 @@
   - Bookmark N:M 매핑 테이블 확정 (`User` ↔ `WelfareCommon`)
   - **인덱스 전략** 명시 (`welfare_type`, `region_name`, FK들)
   - **챗봇 대화 이력(ChatLog) 저장 여부 결정** (MVP 권장: 저장 X)
-- [ ] **API 엔드포인트 목록 초안** 작성 (`docs/API_SPEC_DRAFT.md`)
+- [x] **API 엔드포인트 목록 초안** 작성 (`docs/API_SPEC_DRAFT.md`)
   - 도메인별 메서드/경로/요청·응답 구조 표 형태
-- [ ] **챗봇 서버 인터페이스 합의** — 챗봇 팀과 Request/Response 스펙 협의
-  - 합의 안 끝나도 OK. Mock 스펙으로 우선 진행
+- [ ] **챗봇 서버 인터페이스 합의** — 챗봇 팀과 Request/Response 스펙 협의 (Phase 5 진입 시 본격 진행)
+  - 챗봇 팀이 우리 백엔드의 호출 형태에 맞춰주는 방향으로 협의됨 → 우리가 외부 API 명세를 설계해 제안
 
 ### 검증 ✅
 - ERD 다이어그램(Mermaid 또는 이미지)이 `docs/`에 존재
@@ -41,20 +41,20 @@
 ## Phase 1: 백엔드 기초 세팅 및 환경 구성
 
 ### 작업 항목
-- [ ] Spring Initializr로 프로젝트 생성 (Java 21, Spring Boot 3.5.14)
+- [x] Spring Initializr로 프로젝트 생성 (Java 21, Spring Boot 3.5.14)
   - 의존성: Spring Web, Spring Data JPA, MySQL Driver, Spring Security, Lombok, Validation
-- [ ] Git 초기화 및 `.gitignore` 작성
+- [x] Git 초기화 및 `.gitignore` 작성
   - `application-local.yml`, `application-prod.yml`, `.env`, `build/`, `.idea/` 등 등록
-- [ ] **MySQL 로컬 DB 설치 및 스키마 생성** (`mozi_dev`)
-- [ ] `application.yml` 기본 설정 + `application-local.yml` 분리 (DB 접속 정보는 local에)
-- [ ] `docs/` 폴더에 산출물(PRD, USER_FLOW, ERD_REQUIREMENTS, EXECUTION_PLAN, CLAUDE.md) 정리
-- [ ] **공통 컴포넌트 골격 작성**:
+- [x] **MySQL 로컬 DB 설치 및 스키마 생성** (`mozi_dev`)
+- [x] `application.yml` 기본 설정 + `application-local.yml` 분리 (DB 접속 정보는 local에)
+- [x] `docs/` 폴더에 산출물(PRD, USER_FLOW, ERD_REQUIREMENTS, EXECUTION_PLAN, CLAUDE.md) 정리
+- [x] **공통 컴포넌트 골격 작성**:
   - `global/common/ApiResponse<T>` — 통일 응답 포맷
   - `global/exception/BusinessException` — 비즈니스 예외 베이스
   - `global/exception/GlobalExceptionHandler` — `@RestControllerAdvice`
   - `global/common/BaseEntity` — JPA Auditing용 추상 엔티티
-- [ ] JPA Auditing 활성화 (`@EnableJpaAuditing`)
-- [ ] 헬스체크 엔드포인트 `/api/health` 작성 (서버 동작 확인용)
+- [x] JPA Auditing 활성화 (`@EnableJpaAuditing`)
+- [x] 헬스체크 엔드포인트 `/api/health` 작성 (서버 동작 확인용)
 
 ### 검증 ✅
 - `./gradlew bootRun` 실행 시 포트 8080에서 에러 없이 구동
@@ -69,14 +69,14 @@
 ## Phase 2: 데이터베이스 ERD 설계 구현 (엔티티 + Repository)
 
 ### 작업 항목
-- [ ] **User 도메인 엔티티 구현**
+- [x] **User 도메인 엔티티 구현**
   - `User` (인증 정보: email, password, role)
   - `UserProfile` (맞춤 정보: 거주지, 가구형태, 소득유형, 각종 boolean 플래그)
   - `User` ↔ `UserProfile` 1:1 매핑
   - `RefreshToken` (user_id FK, token_hash UK, expires_at) — User ↔ RefreshToken 1:N
   - User cascade 설정: `@OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)` for UserProfile/Bookmark/RefreshToken
 
-- [ ] **Welfare 도메인 엔티티 구현 (상속 매핑) ⭐**
+- [x] **Welfare 도메인 엔티티 구현 (상속 매핑) ⭐**
   - `WelfareCommon` (공통 부모 — id, title, summary, organization, target, applicationMethod, welfare_type 등)
   - 자식 엔티티 **4종 모두 별도로 구현**:
     - `WelfareCentral` — 복지로 중앙부처 데이터용
@@ -86,26 +86,21 @@
   - 상속 전략: `@Inheritance(strategy = InheritanceType.JOINED)`
   - 출처 구분: `welfare_type` 컬럼 활용
 
-- [ ] **Category / Tag 도메인 엔티티**
+- [x] **Category / Tag 도메인 엔티티**
   - 콤마 분리 텍스트(`interest_theme_code`, `household_status_code`)를 N:M 매핑으로 정규화
   - 출처별 컬럼명은 이미 통일됨 (서울 데이터를 시드 단계에서 정규화 완료)
   - 자세한 코드 정의는 docs/CATEGORY_REFERENCE.md 참조
   - `Category` 엔티티 + `WelfareCategory` N:M 매핑 테이블
-  - 또는 Enum으로 충분하면 Enum (요구사항에 따라 결정)
 
-- [ ] **Bookmark 엔티티** — User ↔ `WelfareCommon`(부모) N:M 해소 테이블
+- [x] **Bookmark 엔티티** — User ↔ `WelfareCommon`(부모) N:M 해소 테이블
 
-- [ ] 각 도메인의 Repository 인터페이스 (`extends JpaRepository`)
+- [x] 각 도메인의 Repository 인터페이스 (`extends JpaRepository`)
 
-- [ ] **시드 데이터 적재 준비**
-  - 크롤링한 복지 데이터를 DB에 넣을 스크립트 또는 `data.sql` 작성
-  - 출처별로 4개 JSON 파일을 각 자식 엔티티에 매핑
-    - `central.json` → `WelfareCentral`
-    - `local.json` → `WelfareLocal`
-    - `private.json` → `WelfarePrivate`
-    - `seoul.json` → `WelfareSeoul` 
-    - 4개 출처 모두 동일 컬럼명 사용 (시드 데이터 사전 정규화 완료)
-  - 가짜 사용자 5~10명 시드 (다양한 프로필 조건 커버)
+- [x] **시드 데이터 적재 (Phase 2-4 완료)**
+  - 4개 JSON 파일 → 각 자식 엔티티 매핑 (central/local/private/seoul) — 약 1,465 row 적재
+  - Category 22행 (THEME 15 + STATUS 7)
+  - 가짜 사용자 7명 (senior01~07@mozi.test, BCrypt 해싱)
+  - 모든 출처 동일 컬럼명 사용 (서울 데이터 사전 정규화 완료)
 
 ### 검증 ✅
 - 앱 실행 시 `ddl-auto: update`(또는 Flyway)로 테이블 정상 생성
@@ -296,13 +291,13 @@
 
 | Phase | 상태 | 완료일 | 비고 |
 |---|---|---|---|
-| 0. 사전 설계 | ⏳ | - | - |
-| 1. 기초 세팅 | ⏳ | - | - |
-| 2. ERD 구현 | ⏳ | - | 4개 자식 엔티티 (서울 별도) |
-| 3. 인증/인가 | ⏳ | - | - |
-| 4. 핵심 비즈니스 | ⏳ | - | - |
-| 5. 챗봇 연동 | ⏳ | - | - |
-| 6. 문서화/연계 | ⏳ | - | - |
+| 0. 사전 설계 | ✅ | 2026-04 | 챗봇 인터페이스 합의만 Phase 5 시작 시점으로 연기 |
+| 1. 기초 세팅 | ✅ | 2026-04 | 공통 컴포넌트 + 헬스체크 |
+| 2. ERD 구현 | ✅ | 2026-05 | 4개 자식 엔티티 (서울 별도) + 시드 1,465 row + 7 가짜 사용자 |
+| 3. 인증/인가 | ✅ | 2026-05 | JWT + Refresh Token Rotation, 4개 auth 엔드포인트 |
+| 4. 핵심 비즈니스 | ✅ | 2026-05 | User account 4 + Welfare 2 + Category 1 + Bookmark 3 = 10 엔드포인트 |
+| 5. 챗봇 연동 | ⏳ | - | Mock 우선 구현 예정 (외부 API 명세는 우리가 설계해 챗봇 팀에 제안) |
+| 6. 문서화/연계 | ⏳ | - | Swagger + ErrorCode enum + CORS |
 | 7. AWS 배포 | ⏳ | - | 백/프론트 완성 후 |
 
 > 상태 표기: ⏳ 대기 / 🚧 진행 중 / ✅ 완료 / ⚠️ 블로킹

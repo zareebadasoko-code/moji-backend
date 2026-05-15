@@ -27,6 +27,10 @@ dependencies {
 	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
 	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
 	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
+	// Phase 6: OpenAPI 3.0 명세 자동 생성 + Swagger UI 노출 — 프론트엔드 연계용
+	// 2.8.x부터 Spring Boot 3.5.x (Spring Framework 6.2.x) 호환. Apache License 2.0.
+	// 2.6.0은 Spring Framework 6.1.x용이라 ControllerAdviceBean 시그니처 변경으로 NoSuchMethodError 발생.
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.6'
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'com.mysql:mysql-connector-j'
 	annotationProcessor 'org.projectlombok:lombok'

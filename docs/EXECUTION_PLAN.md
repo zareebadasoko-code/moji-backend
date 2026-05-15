@@ -297,8 +297,8 @@
 | 2. ERD 구현 | ✅ | 2026-05 | 4개 자식 엔티티 (서울 별도) + 시드 1,465 row + 7 가짜 사용자 |
 | 3. 인증/인가 | ✅ | 2026-05 | JWT + Refresh Token Rotation, 4개 auth 엔드포인트 |
 | 4. 핵심 비즈니스 | ✅ | 2026-05 | User account 4 + Welfare 2 + Category 1 + Bookmark 3 = 10 엔드포인트 |
-| 5. 챗봇 연동 | ⏳ | - | Mock 우선 구현 예정 (외부 API 명세는 우리가 설계해 챗봇 팀에 제안) |
-| 6. 문서화/연계 | ⏳ | - | Swagger + ErrorCode enum + CORS |
+| 5. 챗봇 연동 | ✅ | 2026-05 | Mock 구현 + 외부 API 계약서 완료. 실 챗봇 서버 연동(`RestChatbotClient`)은 챗봇 팀 완성 후 별도 작업 |
+| 6. 문서화/연계 | ✅ | 2026-05 | Springdoc + Swagger UI + CORS(5173/3000) + ERROR_CODES + API_SPEC + FRONTEND_INTEGRATION_GUIDE + README |
 | 7. AWS 배포 | ⏳ | - | 백/프론트 완성 후 |
 
 > 상태 표기: ⏳ 대기 / 🚧 진행 중 / ✅ 완료 / ⚠️ 블로킹

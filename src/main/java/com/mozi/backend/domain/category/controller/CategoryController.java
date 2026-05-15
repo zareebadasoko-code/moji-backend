@@ -4,6 +4,8 @@ import com.mozi.backend.domain.category.dto.CategoryDto;
 import com.mozi.backend.domain.category.entity.CategoryType;
 import com.mozi.backend.domain.category.service.CategoryService;
 import com.mozi.backend.global.common.ApiResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,6 +22,7 @@ import java.util.List;
  * 잘못된 enum 값(예: ?type=WRONG)은 MethodArgumentTypeMismatchException → 400.
  * 두 케이스 모두 GlobalExceptionHandler의 fallback 또는 Spring 기본 응답으로 처리됨.
  */
+@Tag(name = "Category", description = "카테고리 마스터 조회 — 비로그인 접근 가능")
 @RestController
 @RequestMapping("/api/categories")
 @RequiredArgsConstructor
@@ -33,6 +36,7 @@ public class CategoryController {
      * @param type THEME(15행) 또는 STATUS(7행). 필수.
      * @return 해당 타입의 모든 카테고리
      */
+    @Operation(summary = "카테고리 목록 조회", description = "type=THEME(15행) 또는 STATUS(7행). 필수 파라미터.")
     @GetMapping
     public ApiResponse<List<CategoryDto>> getCategories(@RequestParam CategoryType type) {
         return ApiResponse.success(categoryService.getByType(type));

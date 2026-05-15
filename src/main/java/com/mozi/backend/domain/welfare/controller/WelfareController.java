@@ -8,6 +8,8 @@ import com.mozi.backend.domain.welfare.service.WelfareService;
 import com.mozi.backend.global.common.ApiResponse;
 import com.mozi.backend.global.common.PageResponse;
 import com.mozi.backend.global.security.AuthenticatedUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * 검색 파라미터는 모두 선택사항이며 기본값은 컨트롤러 단계에서 적용.
  */
+@Tag(name = "Welfare", description = "복지 검색·상세 — 비로그인 접근 가능 (로그인 시 본인 프로필 자동 반영)")
 @RestController
 @RequestMapping("/api/welfares")
 @RequiredArgsConstructor
@@ -45,6 +48,7 @@ public class WelfareController {
      * @param principal 인증 사용자 (비로그인 null)
      * @return 페이지 응답
      */
+    @Operation(summary = "복지 검색 (동적 필터링)", description = "키워드(title/summary LIKE), 카테고리, 지역(LOCAL만), 출처별 필터 + 페이지네이션. applyMyProfile=true(기본)이면 로그인 사용자 프로필 자동 적용.")
     @GetMapping
     public ApiResponse<PageResponse<WelfareSummaryDto>> search(
             @RequestParam(required = false) String keyword,
@@ -67,6 +71,7 @@ public class WelfareController {
      * @param principal 인증 사용자 (비로그인 null — isBookmarked는 false)
      * @return 부모 + 자식 detail 1개 + categories + isBookmarked
      */
+    @Operation(summary = "복지 상세 조회", description = "부모(WelfareCommon) + 자식 detail 1개 + 카테고리 목록 + (로그인 시) 본인 북마크 여부.")
     @GetMapping("/{id}")
     public ApiResponse<WelfareDetailDto> getDetail(
             @PathVariable String id,

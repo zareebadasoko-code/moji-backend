@@ -1,6 +1,8 @@
 package com.mozi.backend.global.health;
 
 import com.mozi.backend.global.common.ApiResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -14,6 +16,7 @@ import java.util.Map;
  * 빠르게 검증할 때 사용한다. 비인증 엔드포인트라 SecurityConfig 작성 후에도
  * permitAll로 열어둔다.
  */
+@Tag(name = "Health", description = "서버 헬스체크 — 비인증")
 @RestController
 @RequestMapping("/api/health")
 public class HealthController {
@@ -26,6 +29,7 @@ public class HealthController {
      *
      * @return 항상 { "status": "UP" } 페이로드를 담은 성공 응답
      */
+    @Operation(summary = "헬스체크", description = "서버가 응답 가능한 상태인지 확인. { status: UP } 반환.")
     @GetMapping
     public ApiResponse<Map<String, String>> health() {
         return ApiResponse.success(Map.of("status", "UP"));

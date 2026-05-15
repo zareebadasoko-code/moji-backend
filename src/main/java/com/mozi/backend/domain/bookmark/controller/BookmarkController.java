@@ -7,6 +7,9 @@ import com.mozi.backend.domain.welfare.dto.WelfareSummaryDto;
 import com.mozi.backend.global.common.ApiResponse;
 import com.mozi.backend.global.common.PageResponse;
 import com.mozi.backend.global.security.AuthenticatedUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -24,6 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
  * `@AuthenticationPrincipal AuthenticatedUser principal`로 SecurityContext의 사용자 정보를 받는다.
  * 미인증 호출 시 JwtAuthenticationEntryPoint가 401 UNAUTHORIZED 응답.
  */
+@Tag(name = "Bookmark", description = "북마크 추가 / 삭제 / 본인 목록 조회 (인증 필수)")
+@SecurityRequirement(name = "BearerAuth")
 @RestController
 @RequestMapping("/api/bookmarks")
 @RequiredArgsConstructor
@@ -38,6 +43,7 @@ public class BookmarkController {
      * @param principal 인증 사용자
      * @return 200 + bookmarkId
      */
+    @Operation(summary = "북마크 추가", description = "Idempotent — 이미 존재하면 기존 bookmarkId 반환. 두 번 호출 모두 200.")
     @PostMapping("/{welfareId}")
     public ApiResponse<BookmarkCreateResponse> create(
             @PathVariable String welfareId,
@@ -53,6 +59,7 @@ public class BookmarkController {
      * @param principal 인증 사용자
      * @return 200 + deleted=true
      */
+    @Operation(summary = "북마크 삭제", description = "2단계 404: welfare 미존재 → WELFARE_NOT_FOUND, 북마크 미존재 → BOOKMARK_NOT_FOUND.")
     @DeleteMapping("/{welfareId}")
     public ApiResponse<BookmarkDeleteResponse> delete(
             @PathVariable String welfareId,
@@ -69,6 +76,7 @@ public class BookmarkController {
      * @param principal 인증 사용자
      * @return PageResponse<WelfareSummaryDto> — 모든 항목 isBookmarked=true 고정
      */
+    @Operation(summary = "내 북마크 목록", description = "createdAt DESC 정렬, 모든 항목 isBookmarked=true 고정.")
     @GetMapping
     public ApiResponse<PageResponse<WelfareSummaryDto>> list(
             @RequestParam(defaultValue = "0") int page,

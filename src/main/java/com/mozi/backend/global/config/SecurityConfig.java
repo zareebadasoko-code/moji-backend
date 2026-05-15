@@ -65,8 +65,8 @@ public class SecurityConfig {
                                                    JwtAccessDeniedHandler accessDeniedHandler) throws Exception {
         http
                 .csrf(csrf -> csrf.disable())
-                // TODO Phase 7: 프론트엔드 origin 결정 후 CorsConfigurationSource 빈 등록 + .cors(c -> c.configurationSource(...))
-                .cors(cors -> cors.disable())
+                // Phase 6: CorsConfig가 등록한 CorsConfigurationSource 빈을 자동 사용 (localhost:5173, :3000 허용)
+                .cors(cors -> {})
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())
                 .logout(logout -> logout.disable())
@@ -84,6 +84,11 @@ public class SecurityConfig {
                         // Phase 4-2: 복지 검색·상세·카테고리는 비로그인도 접근 가능 (Optional auth)
                         // 로그인 시 isBookmarked + applyMyProfile 자동 적용, 비로그인 시엔 무시
                         .requestMatchers("/api/welfares", "/api/welfares/**", "/api/categories").permitAll()
+                        // Phase 6: Springdoc OpenAPI + Swagger UI 경로 공개. 운영 환경에선 별도 차단 검토.
+                        .requestMatchers(
+                                "/v3/api-docs", "/v3/api-docs/**",
+                                "/swagger-ui.html", "/swagger-ui/**"
+                        ).permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 

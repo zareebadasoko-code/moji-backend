@@ -75,7 +75,8 @@ public class UserSeedLoader {
             );
             userProfileRepository.save(profile);
         }
-        log.info("User seed done: {} users + profiles (password: {})", SEEDS.size(), SHARED_PASSWORD);
+        // 비밀번호 평문은 로그에 출력하지 않음 (CLAUDE.md §5-4). 시연용 시드 자격증명은 SHARED_PASSWORD 상수 또는 docs 참조.
+        log.info("User seed done: {} users + profiles", SEEDS.size());
     }
 
     /**

@@ -5,6 +5,9 @@ import com.mozi.backend.domain.chat.dto.ChatResponse;
 import com.mozi.backend.domain.chat.service.ChatService;
 import com.mozi.backend.global.common.ApiResponse;
 import com.mozi.backend.global.security.AuthenticatedUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -20,6 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
  * JwtAuthenticationEntryPoint가 401 UNAUTHORIZED 응답. 비즈니스 로직은 ChatService가
  * 담당하며 컨트롤러는 라우팅·검증·응답 래핑만.
  */
+@Tag(name = "Chat", description = "챗봇 브릿지 — 사용자 메시지를 외부 챗봇 서버로 전달 + 추천 복지 hydrate (인증 필수)")
+@SecurityRequirement(name = "BearerAuth")
 @RestController
 @RequestMapping("/api/chat")
 @RequiredArgsConstructor
@@ -34,6 +39,7 @@ public class ChatController {
      * @param principal SecurityContext의 인증 사용자
      * @return 답변 텍스트 + 추천 복지 목록 + conversationId (sessionStorage 보관용)
      */
+    @Operation(summary = "챗봇 호출", description = "conversationId 비우면 UUID v4 자동 발급. 응답의 recommendedWelfareIds가 [] 빈 배열일 수 있음(인사·잡담 등).")
     @PostMapping
     public ApiResponse<ChatResponse> chat(
             @Valid @RequestBody ChatRequest request,

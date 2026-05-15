@@ -9,6 +9,9 @@ import com.mozi.backend.domain.user.service.UserAccountService;
 import com.mozi.backend.domain.user.service.UserProfileService;
 import com.mozi.backend.global.common.ApiResponse;
 import com.mozi.backend.global.security.AuthenticatedUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,6 +30,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 비즈니스 로직은 모두 UserProfileService / UserAccountService에 위임하고
  * 컨트롤러는 입력 검증과 응답 래핑만 담당.
  */
+@Tag(name = "User", description = "본인 프로필 / 비밀번호 / 탈퇴 (인증 필수)")
+@SecurityRequirement(name = "BearerAuth")
 @RestController
 @RequestMapping("/api/users/me")
 @RequiredArgsConstructor
@@ -43,6 +48,7 @@ public class UserController {
      * @param principal SecurityContext의 인증 사용자
      * @return 프로필 응답 DTO
      */
+    @Operation(summary = "내 프로필 조회", description = "프로필 row가 없으면 isCompleted=false 빈 응답 반환.")
     @GetMapping("/profile")
     public ApiResponse<UserProfileResponse> getProfile(@AuthenticationPrincipal AuthenticatedUser principal) {
         return ApiResponse.success(userProfileService.getMyProfile(principal.userId()));
@@ -57,6 +63,7 @@ public class UserController {
      * @param request 부분 갱신 요청 (Optional 박싱)
      * @return 갱신본 응답 DTO
      */
+    @Operation(summary = "내 프로필 수정", description = "없으면 lazy creation. 요청에 없는 필드는 변경 X, 명시적 null도 무변경(옵션 C 정책).")
     @PutMapping("/profile")
     public ApiResponse<UserProfileResponse> updateProfile(@AuthenticationPrincipal AuthenticatedUser principal,
                                                           @Valid @RequestBody UserProfileUpdateRequest request) {
@@ -73,6 +80,7 @@ public class UserController {
      * @param request 현재/새 비밀번호 평문
      * @return changed=true
      */
+    @Operation(summary = "비밀번호 변경", description = "현재 비밀번호 검증 후 새 비밀번호 해싱. 본인의 모든 RefreshToken 일괄 삭제(다른 기기 강제 재로그인).")
     @PutMapping("/password")
     public ApiResponse<PasswordChangeResponse> changePassword(@AuthenticationPrincipal AuthenticatedUser principal,
                                                               @Valid @RequestBody PasswordChangeRequest request) {
@@ -89,6 +97,7 @@ public class UserController {
      * @param principal SecurityContext의 인증 사용자
      * @return withdrawn=true
      */
+    @Operation(summary = "회원 탈퇴", description = "Hard Delete + cascade — UserProfile/Bookmark/RefreshToken 일괄 삭제. 같은 이메일 즉시 재가입 가능.")
     @DeleteMapping
     public ApiResponse<WithdrawResponse> withdraw(@AuthenticationPrincipal AuthenticatedUser principal) {
         return ApiResponse.success("회원 탈퇴가 완료되었어요.",

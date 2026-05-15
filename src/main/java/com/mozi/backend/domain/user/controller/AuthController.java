@@ -10,6 +10,9 @@ import com.mozi.backend.domain.user.service.AuthService;
 import com.mozi.backend.global.common.ApiResponse;
 import com.mozi.backend.global.exception.UnauthorizedException;
 import com.mozi.backend.global.security.AuthenticatedUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
  * signup/login/refresh는 SecurityConfig의 permitAll()로 인증 없이 접근 가능,
  * logout만 보호 라우트라 SecurityContext의 principal이 채워진 상태로 호출된다.
  */
+@Tag(name = "Auth", description = "회원가입 / 로그인 / 토큰 갱신 / 로그아웃")
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
@@ -41,6 +45,7 @@ public class AuthController {
      * @param request 이메일 + 비밀번호
      * @return userId + 토큰 1쌍
      */
+    @Operation(summary = "회원가입", description = "이메일·비밀번호로 가입하고 즉시 access/refresh 토큰을 발급받는다.")
     @PostMapping("/signup")
     public ApiResponse<SignupResponse> signup(@Valid @RequestBody SignupRequest request) {
         return ApiResponse.success("회원가입이 완료되었어요.", authService.signup(request));
@@ -55,6 +60,7 @@ public class AuthController {
      * @param request 이메일 + 비밀번호
      * @return 새 토큰 1쌍
      */
+    @Operation(summary = "로그인", description = "이메일·비밀번호 검증 후 새 access/refresh 토큰을 발급한다. 다중 기기 공존 정책.")
     @PostMapping("/login")
     public ApiResponse<TokenResponse> login(@Valid @RequestBody LoginRequest request) {
         return ApiResponse.success(authService.login(request));
@@ -69,6 +75,7 @@ public class AuthController {
      * @param request raw refresh 토큰
      * @return 새 토큰 1쌍
      */
+    @Operation(summary = "토큰 갱신", description = "Refresh Token Rotation — 기존 토큰 무효화 후 새 1쌍 발급. 같은 raw 토큰으로 재호출 시 INVALID_REFRESH_TOKEN.")
     @PostMapping("/refresh")
     public ApiResponse<TokenResponse> refresh(@Valid @RequestBody RefreshRequest request) {
         return ApiResponse.success(authService.refresh(request.refreshToken()));
@@ -81,6 +88,8 @@ public class AuthController {
      * @return loggedOut=true
      * @throws UnauthorizedException principal이 null인 비정상 케이스 (SecurityFilter 우회)
      */
+    @Operation(summary = "로그아웃 (전체 기기)", description = "현재 사용자의 모든 RefreshToken row를 삭제 — 다중 기기 일괄 종료.")
+    @SecurityRequirement(name = "BearerAuth")
     @PostMapping("/logout")
     public ApiResponse<LogoutResponse> logout(@AuthenticationPrincipal AuthenticatedUser principal) {
         if (principal == null) {

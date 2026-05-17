@@ -15,8 +15,9 @@ import org.springframework.stereotype.Component;
  *
  * 실행 순서:
  *   1) Category 22행 (다른 시드들의 lookup 캐시 기반)
- *   2) Welfare 4종 + WelfareCategory 매핑 (Category에 의존)
- *   3) 가짜 사용자 7명 + UserProfile (다른 도메인과 독립)
+ *   2) Region 229행 (Step 8: 행정구역 마스터 — UserProfile sidoCode/sigunguCode 검증의 기준)
+ *   3) Welfare 4종 + WelfareCategory 매핑 (Category에 의존)
+ *   4) 가짜 사용자 7명 + UserProfile (다른 도메인과 독립)
  *
  * 각 Loader는 자체 @Transactional 경계를 가지므로 한 도메인 실패가 다른 도메인을
  * 롤백시키지 않는다. 모든 Loader는 idempotent (count 또는 sentinel 체크 후 skip).
@@ -28,6 +29,7 @@ import org.springframework.stereotype.Component;
 public class SeedRunner implements ApplicationRunner {
 
     private final CategorySeedLoader categorySeedLoader;
+    private final RegionSeedLoader regionSeedLoader;
     private final WelfareSeedLoader welfareSeedLoader;
     private final UserSeedLoader userSeedLoader;
 
@@ -40,6 +42,7 @@ public class SeedRunner implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         log.info("Seed loading started (mozi.seed.enabled=true)");
         categorySeedLoader.loadIfEmpty();
+        regionSeedLoader.loadIfEmpty();
         welfareSeedLoader.loadIfEmpty();
         userSeedLoader.loadIfEmpty();
         log.info("Seed loading finished");

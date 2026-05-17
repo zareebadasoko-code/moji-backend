@@ -149,6 +149,39 @@ class ChatServiceTest {
     }
 
     /**
+     * Step 9: 시도만 선택(sigunguCode=null) → findFirstBySidoCode 경로 검증.
+     *
+     * sigunguCode가 null이면 ChatService.resolveSidoName이 findBySigunguCode 대신
+     * findFirstBySidoCode를 호출. sidoName만 추출되고 sigunguName=null로 전송.
+     */
+    @Test
+    void chat_프로필_시도만선택_sidoName만추출() {
+        User user = User.of("ok@mozi.test", "$2a$10$h");
+        ReflectionTestUtils.setField(user, "id", 1L);
+        UserProfile profile = UserProfile.fullFor(user,
+                LocalDate.of(1950, 1, 1), Gender.F,
+                "11", null,
+                null, null,
+                false, false, false, false);
+        Region region = Region.of("11", "서울특별시", null, null);
+        when(userProfileRepository.findByUser_Id(1L)).thenReturn(Optional.of(profile));
+        when(regionRepository.findFirstBySidoCode("11")).thenReturn(Optional.of(region));
+        when(chatbotClient.send(any(ChatbotRequest.class)))
+                .thenReturn(new ChatbotResponse("ok", "c1", List.of()));
+
+        chatService.chat(1L, new ChatRequest("hello", "c1"));
+
+        ArgumentCaptor<ChatbotRequest> captor = ArgumentCaptor.forClass(ChatbotRequest.class);
+        org.mockito.Mockito.verify(chatbotClient).send(captor.capture());
+
+        ChatbotRequest sent = captor.getValue();
+        assertThat(sent.user().profile().sidoName()).isEqualTo("서울특별시");
+        assertThat(sent.user().profile().sigunguName()).isNull();
+        // sigunguCode 있는 경로(findBySigunguCode)는 호출 안 됨
+        org.mockito.Mockito.verify(regionRepository, org.mockito.Mockito.never()).findBySigunguCode(any());
+    }
+
+    /**
      * birthDate가 null이면 age도 null (Clock 호출 없이 그래스풀 처리).
      */
     @Test

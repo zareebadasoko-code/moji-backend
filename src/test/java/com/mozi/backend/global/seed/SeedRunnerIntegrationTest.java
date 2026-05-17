@@ -2,6 +2,7 @@ package com.mozi.backend.global.seed;
 
 import com.mozi.backend.domain.category.repository.CategoryRepository;
 import com.mozi.backend.domain.category.repository.WelfareCategoryRepository;
+import com.mozi.backend.domain.region.repository.RegionRepository;
 import com.mozi.backend.domain.user.repository.UserProfileRepository;
 import com.mozi.backend.domain.user.repository.UserRepository;
 import com.mozi.backend.domain.welfare.entity.WelfareType;
@@ -42,6 +43,9 @@ class SeedRunnerIntegrationTest {
     @Autowired
     private UserProfileRepository userProfileRepository;
 
+    @Autowired
+    private RegionRepository regionRepository;
+
     /**
      * 시드 적재 후 각 도메인의 row 수가 기대치를 만족하는지 sanity check.
      */
@@ -73,6 +77,22 @@ class SeedRunnerIntegrationTest {
         // 가짜 사용자 7명 + 프로필 7개
         assertThat(userRepository.count()).isEqualTo(7);
         assertThat(userProfileRepository.count()).isEqualTo(7);
+    }
+
+    /**
+     * Step 8 추가: REGION 마스터 시드 적재 검증.
+     *
+     * 행정안전부 법정동코드 기준 17 시도 + 약 229 시군구 (세종 1행 포함).
+     * 첫 행 sanity로 sidoCode 자릿수 + sidoName 풀네임 형태 확인.
+     */
+    @Test
+    void seed_적재후_region_229행_검증() {
+        assertThat(regionRepository.count()).isEqualTo(229);
+
+        // sanity: 적어도 한 행은 채워진 형태 (sidoCode 2자리, 풀네임)
+        var first = regionRepository.findAll().iterator().next();
+        assertThat(first.getSidoCode()).hasSize(2);
+        assertThat(first.getSidoName()).isNotBlank();
     }
 
     /**

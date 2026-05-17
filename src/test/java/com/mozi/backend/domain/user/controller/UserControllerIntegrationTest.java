@@ -327,6 +327,44 @@ class UserControllerIntegrationTest {
     }
 
     /**
+     * Step 9: 유효한 sidoCode + sigunguCode 미입력 → 200 (시도만 선택 케이스).
+     *
+     * REGION 시드 적재 후 "11"(서울특별시)이 REGION에 존재 → 검증 통과 + 정상 갱신.
+     */
+    @Test
+    void putProfile_유효한sidoCode_시군구미입력_200() throws Exception {
+        String accessToken = signupAndGetAccess();
+
+        mockMvc.perform(put("/api/users/me/profile")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sidoCode\":\"11\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.sidoCode").value("11"))
+                .andExpect(jsonPath("$.data.sigunguCode").doesNotExist());
+    }
+
+    /**
+     * Step 9: 유효한 sidoCode + sigunguCode 조합 → 200 + 응답에 두 코드 반영.
+     *
+     * REGION 시드에 ("11","11680") 행이 있어 시도-시군구 일관성 검증 통과.
+     */
+    @Test
+    void putProfile_유효한시도시군구조합_200() throws Exception {
+        String accessToken = signupAndGetAccess();
+
+        mockMvc.perform(put("/api/users/me/profile")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sidoCode\":\"11\",\"sigunguCode\":\"11680\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.sidoCode").value("11"))
+                .andExpect(jsonPath("$.data.sigunguCode").value("11680"));
+    }
+
+    /**
      * signup 후 응답에서 accessToken 추출.
      */
     private String signupAndGetAccess() throws Exception {

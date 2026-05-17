@@ -256,6 +256,31 @@ class UserProfileServiceTest {
     }
 
     /**
+     * Step 9: 유효한 시도+시군구 조합 → 검증 통과 → 정상 갱신.
+     * existsBySidoCodeAndSigunguCode 분기를 단위 mock으로 확인.
+     */
+    @Test
+    void updateMyProfile_유효한시도시군구_정상갱신() {
+        User user = User.of("ok@mozi.test", "$2a$10$h");
+        ReflectionTestUtils.setField(user, "id", 1L);
+        UserProfile existing = UserProfile.fullFor(user,
+                null, null, null, null, null, null,
+                false, false, false, false);
+        when(regionRepository.existsBySidoCode("11")).thenReturn(true);
+        when(regionRepository.existsBySidoCodeAndSigunguCode("11", "11680")).thenReturn(true);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userProfileRepository.findByUser_Id(1L)).thenReturn(Optional.of(existing));
+
+        UserProfileUpdateRequest req = new UserProfileUpdateRequest(
+                null, null, "11", "11680", null, null, null, null, null, null);
+
+        UserProfileResponse res = userProfileService.updateMyProfile(1L, req);
+
+        assertThat(res.sidoCode()).isEqualTo("11");
+        assertThat(res.sigunguCode()).isEqualTo("11680");
+    }
+
+    /**
      * 유효한 sidoCode + sigunguCode 미입력 → 검증 통과 → 정상 갱신.
      * "시도만 선택" 케이스가 허용되는지 확인.
      */

@@ -169,12 +169,12 @@
 - [x] 단위/통합 테스트 작성
 
 #### 4-2. Welfare 통합 조회 API
-- [x] `GET /api/welfares` — 키워드 + 카테고리 + 프로필 조건 기반 동적 필터링
-  - QueryParam: `keyword`, `category`, `region`, `welfareType`, `applyMyProfile`, `page`, `size`
+- [x] `GET /api/welfares` — 키워드 + 카테고리 + 지역 기반 동적 필터링
+  - QueryParam: `keyword`, `category`, `region`, `welfareType`, `page`, `size`
   - **키워드 검색 대상 컬럼**: `WelfareCommon.title`, `WelfareCommon.summary` (LIKE %keyword%)
-  - 로그인 + `applyMyProfile=true`(기본): 본인 프로필 조건 자동 적용 (boolean 5종 → STS001/003/004/005/006)
-  - 로그인 + `applyMyProfile=false`: query params만 사용 (가족/지인 검색 시나리오)
-  - 비로그인: applyMyProfile 무시, query params만 사용
+  - 로그인 사용자: 본인 북마크만 자동 반영 (`isBookmarked`)
+  - 비로그인: 동일 query params 적용, isBookmarked 모두 false
+  - ⚠️ **Step 6(USER_PROFILE_REDESIGN, 2026-05-17) 폐기**: 기존 `applyMyProfile` 파라미터 + boolean→STATUS 자동 매핑 정책은 제거됨. 본인 맞춤 추천은 챗봇 흐름이 전담.
   - **응답: 4개 출처 모두 통합된 결과** (welfare_type으로 출처 구분)
   - `WelfareSummaryDto`에 `isBookmarked` 필드 포함 (로그인 시 본인 기준 / 비로그인 시 false)
 - [x] `GET /api/welfares/{id}` — 상세 조회
@@ -183,7 +183,7 @@
   - `isBookmarked` 필드 포함
 - [x] 페이지네이션 적용 (`Pageable`) — 커스텀 `PageResponse<T>` 래퍼 (`items/page/size/totalCount/hasNext`)
 - [x] **N+1 쿼리 점검** — 검색 결과 categories와 isBookmarked 모두 1회 IN 쿼리로 배치 lookup, `@EntityGraph(category)` 적용
-- [x] 단위/통합 테스트 작성 (4개 출처 모두 + applyMyProfile 토글 ON/OFF 검증)
+- [x] 단위/통합 테스트 작성 (4개 출처 모두 + isBookmarked 동작 검증, Step 6에서 applyMyProfile 테스트 3건 삭제)
 - [x] `GET /api/categories?type=THEME|STATUS` — 카테고리 마스터 조회 (type 필수, 22행 시드 기반)
 
 #### 4-3. Bookmark API
@@ -198,7 +198,7 @@
 - 통일 응답 포맷으로 200/4xx 응답 일관성 확인
 - 시드 데이터 기반으로 가짜 사용자 A의 프로필 조건에 따라 다른 복지 리스트 반환됨을 확인
 - **4개 출처(중앙/지자체/민간/서울)의 데이터가 모두 통합 조회 결과에 포함되는지 확인**
-- `applyMyProfile=false`로 본인 조건 무시 동작 확인 (가족 검색 시나리오)
+- ~~`applyMyProfile=false`로 본인 조건 무시 동작 확인~~ — Step 6에서 폐기. 검색은 항상 query params만 사용.
 - 키워드 검색이 title + summary에서만 동작하는지 확인 (targetAudience 미포함)
 - `./gradlew test` 전체 통과
 
@@ -299,6 +299,7 @@
 | 4. 핵심 비즈니스 | ✅ | 2026-05 | User account 4 + Welfare 2 + Category 1 + Bookmark 3 = 10 엔드포인트 |
 | 5. 챗봇 연동 | ✅ | 2026-05 | Mock 구현 + 외부 API 계약서 완료. 실 챗봇 서버 연동(`RestChatbotClient`)은 챗봇 팀 완성 후 별도 작업 |
 | 6. 문서화/연계 | ✅ | 2026-05 | Springdoc + Swagger UI + CORS(5173/3000) + ERROR_CODES + API_SPEC + FRONTEND_INTEGRATION_GUIDE + README |
+| **USER_PROFILE_REDESIGN** | **✅** | **2026-05-17** | **Step 1~10: REGION 마스터(229행) 신규, UserProfile 스키마 재설계(sidoCode/sigunguCode + Enum + boolean 6→4), applyMyProfile 폐기, 챗봇 페이로드 본격 매핑(라벨/age 변환), INVALID_REGION_CODE 신규, FRONTEND_MIGRATION_NOTES/CHATBOT_MIGRATION_NOTES 작성. 근거: `docs/USER_PROFILE_REDESIGN_PLAN.md`** |
 | 7. AWS 배포 | ⏳ | - | 백/프론트 완성 후 |
 
 > 상태 표기: ⏳ 대기 / 🚧 진행 중 / ✅ 완료 / ⚠️ 블로킹

@@ -140,21 +140,24 @@ Phase 2-3 또는 Phase 4 진입 시 다음 순서:
 
 ## 6. UserProfile 도메인과의 관계 (참고)
 
-UserProfile 엔티티의 boolean 플래그 6종은 **STATUS 카테고리와 의미적으로 동일**하지만, **별도로 관리**한다.
+> ⚠️ **2026-05-17 USER_PROFILE_REDESIGN Step 3·6 이후**: UserProfile boolean은 **4종**으로 축소되었고,
+> 검색에서 boolean→STATUS 자동 매핑(`applyMyProfile`) 정책은 **폐기**되었다. 본 표는 **참고용**으로만 유지 — 자동 매핑 동작 없음.
+
+UserProfile 엔티티의 boolean 플래그 4종(Step 3 재설계)은 **STATUS 카테고리와 의미적으로 동일**하지만, **별도로 관리**한다.
 
 | UserProfile 필드 | 의미적으로 매칭되는 STATUS 코드 |
 |---|---|
 | `isVeteran` | STS001 보훈대상자 |
-| (소득 관련) | STS002 저소득 |
+| (소득 관련 — `incomeType` enum) | STS002 저소득 |
 | `isDisabled` | STS003 장애인 |
-| `isSingleParentGrandparent` | STS004 한부모·조손 |
+| (`householdType == GRANDPARENT_GRANDCHILD`) | STS004 한부모·조손 (Step 3에서 boolean 흡수) |
 | `isMultiChild` | STS005 다자녀 |
 | `isMulticulturalNorthDefector` | STS006 다문화·탈북민 |
 | (없음) | STS007 퇴직자 |
 
 > 💡 **이유**: UserProfile의 boolean은 사용자의 "내 상태"를 표현하기 위한 것이고, Category의 STATUS는 복지에 매핑되는 카테고리 분류용. 같은 의미라도 도메인이 달라 각자 관리.
 
-> 💡 **추천 알고리즘 매칭**: Phase 4 검색·필터링에서 사용자 프로필의 boolean을 보고 해당 STATUS code로 변환하여 Welfare 검색 조건으로 쓰는 로직 필요.
+> ❌ **자동 매핑 폐기 이력 (Step 6)**: Phase 4 시점에는 `applyMyProfile=true`로 보낸 사용자 프로필의 boolean을 자동 STATUS 코드로 변환해 검색 조건에 포함시켰으나, USER_PROFILE_REDESIGN 옵션 C 채택으로 본 정책이 폐기되었다. 검색에서는 사용자가 명시한 query param(`category=STS00X`)만 사용한다. 본인 프로필 기반 추천은 **챗봇 흐름**(`POST /api/chat`)이 전담.
 
 ---
 

@@ -353,3 +353,4 @@ main (또는 develop)
 |---|---|
 | v1 | 최초 작성 (Phase 6). 옵션 C·REGION·Enum·boolean 6→4 확정. |
 | v2 | **Step 0 영향 조사 결과 반영.** ① DB 재생성 시점을 Step 8 → **Step 3 직전**으로 이동, `VARCHAR→ENUM` 변환 불가 명시(§3-5, Step 3). ② 챗봇 전송 boolean 4종을 명시(§2-5). ③ `UserSeedLoader` 골격 수정을 Step 4 범위에 포함(Step 4). ④ `CATEGORY_REFERENCE.md` 매핑 표 "참고용" 처리 방침 명시, 문서 목록 8→9종 보정(§3-4). ⑤ 소득 미상 시드 사용자(senior07 등)를 `IncomeType.UNKNOWN`으로 적재 확정(§2-3, Step 8). ⑥ §3-2/§3-3을 Step 0 실제 조사 결과로 갱신. |
+| **v3 (2026-05-17)** | **Step 1~10 ✅ 전부 완료.** Step 1 REGION 도메인 신규(229행 시드 적재), Step 2 IncomeType/HouseholdType Enum 5종씩, Step 3+4 UserProfile 스키마 재설계 + REGION 검증, Step 5 검증 테스트 보강(단위 4 + 통합 2), Step 6 applyMyProfile 폐기 + UserProfile 의존성 제거, Step 7 챗봇 페이로드 본격 매핑(라벨/age), Step 8 RegionSeedAdapter/Loader + 229행 적재, Step 9 정상 케이스 테스트 보강 5건, **Step 10 docs 9종 갱신 + FRONTEND_MIGRATION_NOTES + CHATBOT_MIGRATION_NOTES 신규 작성**. |

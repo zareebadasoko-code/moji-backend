@@ -84,6 +84,11 @@ X-API-Key: <issued-key>
 
 #### Request Body
 
+> ⚠️ **2026-05-17 Step 7 wire format 변경**: profile 페이로드가 12 필드 → **10 필드**로 축소되었고,
+> `birthDate` 대신 `age`(만 나이 정수), `sido`/`sigungu` 대신 `sidoName`/`sigunguName`(한글 라벨),
+> `incomeType`/`householdType`은 enum 라벨(한글)로 변환되어 전송됩니다.
+> 자세한 변경 내용은 `docs/CHATBOT_MIGRATION_NOTES.md` 참조.
+
 ```json
 {
   "message": "노인 일자리 알려줘",
@@ -91,15 +96,13 @@ X-API-Key: <issued-key>
   "user": {
     "userId": 1,
     "profile": {
-      "birthDate": "1948-03-01",
+      "age": 78,
       "gender": "F",
-      "sido": "서울특별시",
-      "sigungu": "강남구",
+      "sidoName": "서울특별시",
+      "sigunguName": "강남구",
       "incomeType": "기초연금수급자",
-      "householdType": "독거",
-      "isLivingAlone": true,
+      "householdType": "혼자 살아요 (독거)",
       "isDisabled": false,
-      "isSingleParentGrandparent": false,
       "isMultiChild": false,
       "isMulticulturalNorthDefector": false,
       "isVeteran": false
@@ -116,20 +119,42 @@ X-API-Key: <issued-key>
 | `conversationId` | String (UUID v4) | ✅ | 백엔드가 발급. 같은 사용자의 후속 메시지에서 동일 ID 재전송. |
 | `user.userId` | Long | ✅ | MOZI DB의 사용자 PK. 챗봇 서버는 로그·세션 추적에 사용. |
 | `user.profile` | object | ⭕ | 사용자가 프로필을 입력하지 않은 경우 `null`. 프로필 없으면 LLM이 일반적 답변 생성. |
-| `user.profile.birthDate` | String(date, `YYYY-MM-DD`) | ⭕ | 생년월일 (nullable) |
+| `user.profile.age` | Integer | ⭕ | 만 나이 정수 (예: 78). 백엔드가 Clock 기반 계산. birthDate 미입력 시 `null`. |
 | `user.profile.gender` | `M` / `F` / `NONE` | ⭕ | 성별 (`NONE`은 명시적 비공개). nullable. |
-| `user.profile.sido` | String | ⭕ | 거주 시도 (예: "서울특별시") |
-| `user.profile.sigungu` | String | ⭕ | 거주 시군구 (예: "강남구") |
-| `user.profile.incomeType` | String | ⭕ | 소득 유형 (예: "기초연금수급자", "기초생활수급자") |
-| `user.profile.householdType` | String | ⭕ | 가구 형태 (예: "독거", "부부", "조손") |
-| `user.profile.isLivingAlone` | boolean | ✅ | 독거 여부 |
+| `user.profile.sidoName` | String | ⭕ | 거주 시도 한글 풀네임 (예: "서울특별시"). REGION 미매칭 시 `null`. |
+| `user.profile.sigunguName` | String | ⭕ | 거주 시군구 한글 풀네임 (예: "강남구"). "시도만 선택"이거나 미매칭이면 `null`. |
+| `user.profile.incomeType` | String | ⭕ | 소득 유형 **한글 라벨** (예: "기초연금수급자", "차상위계층", "잘 모르겠어요"). 다섯 가지 enum 라벨 중 하나 또는 `null`. |
+| `user.profile.householdType` | String | ⭕ | 가구 형태 **한글 라벨** (예: "혼자 살아요 (독거)", "배우자와 둘이 살아요", "손주를 키우고 있어요 (조손)"). 다섯 가지 enum 라벨 중 하나 또는 `null`. |
 | `user.profile.isDisabled` | boolean | ✅ | 장애 여부 |
-| `user.profile.isSingleParentGrandparent` | boolean | ✅ | 한부모·조손 여부 |
 | `user.profile.isMultiChild` | boolean | ✅ | 다자녀 여부 |
 | `user.profile.isMulticulturalNorthDefector` | boolean | ✅ | 다문화·탈북민 여부 |
 | `user.profile.isVeteran` | boolean | ✅ | 보훈대상자 여부 |
 
-> 💡 boolean 6종은 사용자가 입력하지 않으면 모두 `false` (기본값). String/날짜 필드는 `null` 가능.
+> 💡 boolean **4종**은 사용자가 입력하지 않으면 모두 `false` (기본값). String/날짜·정수 필드는 `null` 가능.
+
+**Enum 라벨 매핑** (Step 7 정책 — 백엔드가 변환 후 전송):
+
+| IncomeType enum | 한글 라벨 (wire format) |
+|---|---|
+| `NATIONAL_BASIC_LIVING` | `"기초생활수급자"` |
+| `NEAR_POVERTY` | `"차상위계층"` |
+| `BASIC_PENSION` | `"기초연금수급자"` |
+| `GENERAL` | `"해당 없음"` |
+| `UNKNOWN` | `"잘 모르겠어요"` |
+
+| HouseholdType enum | 한글 라벨 (wire format) |
+|---|---|
+| `LIVING_ALONE` | `"혼자 살아요 (독거)"` |
+| `COUPLE` | `"배우자와 둘이 살아요"` |
+| `WITH_CHILDREN` | `"자녀와 함께 살아요"` |
+| `GRANDPARENT_GRANDCHILD` | `"손주를 키우고 있어요 (조손)"` |
+| `OTHER` | `"그 외"` |
+
+**제거된 필드 (Step 3·7 — 챗봇 측 처리 시 무시 가능)**:
+- `birthDate` → `age` 정수로 변경 (개인정보 최소화)
+- `sido` / `sigungu` (코드 + 자유 텍스트 혼용) → `sidoName` / `sigunguName` (한글 라벨)
+- `isLivingAlone` → `householdType == "혼자 살아요 (독거)"`로 표현
+- `isSingleParentGrandparent` → `householdType == "손주를 키우고 있어요 (조손)"`로 표현
 
 #### Response Body (200 OK)
 
@@ -297,5 +322,6 @@ X-API-Key: <issued-key>
 | 2026-05-15 | 초안 작성 (Phase 5) | MOZI 백엔드 |
 | 2026-05-15 | §2.6 사용자 입력 분류 정책 추가 — 복지 추천 외 입력은 모두 `recommendedWelfareIds: []` 약속 | MOZI 백엔드 |
 | 2026-05-15 | 챗봇 팀(학생 협업)을 위한 친절 풀이 보강 — 도입부 흐름도, 각 절 💡 용어·개념 풀이 추가 | MOZI 백엔드 |
+| 2026-05-17 | **USER_PROFILE_REDESIGN Step 7 wire format 변경** — profile 12→10 필드, `birthDate`→`age`, `sido`/`sigungu`→`sidoName`/`sigunguName`(한글), `incomeType`/`householdType` 한글 라벨, `isLivingAlone`/`isSingleParentGrandparent` 제거. 챗봇팀 안내서는 `docs/CHATBOT_MIGRATION_NOTES.md` 참조. | MOZI 백엔드 |
 
 향후 합의 사항이 추가될 때마다 §5와 본 표를 함께 갱신.

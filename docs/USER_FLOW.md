@@ -181,17 +181,12 @@ sequenceDiagram
     participant DB as MySQL
 
     User->>FE: 검색 (keyword="병원비", category="의료" 등)
-    FE->>BE: GET /api/welfares?keyword=병원비&category=의료&applyMyProfile=true&page=0&size=10<br/>(JWT 선택)
+    FE->>BE: GET /api/welfares?keyword=병원비&category=의료&page=0&size=10<br/>(JWT 선택)
 
     alt 비로그인
-        BE->>DB: WelfareCommon 조회 (query params만, applyMyProfile 무시)
-    else 로그인 + applyMyProfile=true (기본)
-        BE->>DB: UserProfile 조회
-        BE->>DB: WelfareCommon 조회<br/>(query params + 본인 프로필 자동 적용)
-    else 로그인 + applyMyProfile=false (가족/지인 검색)
-        BE->>DB: WelfareCommon 조회 (query params만 사용)
-    else 로그인 + 프로필 미설정
-        BE->>DB: WelfareCommon 조회 (applyMyProfile 강제 false)
+        BE->>DB: WelfareCommon 조회 (query params만)
+    else 로그인
+        BE->>DB: WelfareCommon 조회 (query params만)<br/>+ 본인 북마크 일괄 lookup (isBookmarked 채움)
     end
 
     Note over DB: 키워드 검색은 title + summary LIKE<br/>4개 출처(중앙/지자체/민간/서울) 통합 조회
@@ -199,16 +194,17 @@ sequenceDiagram
     BE-->>FE: 200 OK<br/>{ items: [WelfareSummaryDto + isBookmarked], page, size, totalCount, hasNext }
 ```
 
+> ⚠️ **2026-05-17 USER_PROFILE_REDESIGN Step 6 변경**: `applyMyProfile` 토글이 폐기되었다. 검색은 사용자가 명시한 query param만 사용하며, 본인 프로필 기반 추천은 챗봇 흐름(`POST /api/chat`)이 전담한다. 로그인 사용자는 isBookmarked만 자동 반영.
+
 **Query Parameters 의미:**
 - `keyword`: title/summary 부분 일치
 - `category`: 카테고리 code 단일 값
 - `region`: 지역명. CENTRAL/PRIVATE는 region 무관하게 항상 포함, LOCAL은 regionName LIKE 매칭, SEOUL은 region에 "서울" 포함 시에만 통과 (자세한 동작은 API_SPEC_DRAFT §3-3)
 - `welfareType`: `CENTRAL` / `LOCAL` / `PRIVATE` / `SEOUL`
-- `applyMyProfile`: 로그인 사용자 한정. 기본 `true`. 가족/지인 검색 시 `false`로 토글.
 
 **노년층 친화 사용 시나리오:**
-- 본인용 검색: 토글 ON (기본) → "내 조건에 맞는" 결과만
-- 가족/친구용: 토글 OFF → 자유 조건 검색 가능
+- 키워드 + 카테고리 + 지역만으로 단순 검색
+- 본인 맞춤 추천은 챗봇 화면(`POST /api/chat`)에서 자연어로 받음
 
 ---
 
@@ -375,5 +371,5 @@ sequenceDiagram
 4. **응답 데이터 페이지네이션** — 한 번에 너무 많은 정보 X (인지 부하 고려)
 5. **시연 가짜 사용자가 핵심** — 시드 데이터 다양성 확보 필수
 6. **4개 출처 통합 조회** — 사용자에게는 단일 리스트로 보이지만, 내부적으로는 부모/자식 분리 구조
-7. **검색 토글(`applyMyProfile`)** — 본인용/가족용 검색 분리, 노년층이 가족 위해 검색하는 패턴 지원
+7. ~~**검색 토글(`applyMyProfile`)**~~ — Step 6에서 폐기. 검색은 명시 query param만, 본인 맞춤 추천은 챗봇 흐름이 전담
 8. **conversationId는 sessionStorage 기반** — 페이지 이동 OK, 창 닫기/로그아웃 시 자동 종료

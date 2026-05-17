@@ -19,10 +19,11 @@
 | 3 | User — 4 엔드포인트 (인증 필수) |
 | 4 | Welfare — 2 엔드포인트 (Optional auth) |
 | 5 | Category — 1 엔드포인트 (공개) |
+| 5-2 | Region — 1 엔드포인트 (공개, Step 1·8 신규) |
 | 6 | Bookmark — 3 엔드포인트 (인증 필수) |
 | 7 | Chat — 1 엔드포인트 (인증 필수) |
 | 8 | Health — 1 엔드포인트 (공개) |
-| 9 | 엔드포인트 요약 표 (16개) |
+| 9 | 엔드포인트 요약 표 (17개) |
 
 ---
 
@@ -215,13 +216,11 @@ ISO-8601 (예: `2026-05-15T15:00:00`). 응답의 `timestamp`, `createdAt` 등 �
     "isCompleted": true,
     "birthDate": "1948-03-01",
     "gender": "F",
-    "sido": "서울특별시",
-    "sigungu": "강남구",
-    "incomeType": "기초연금수급자",
-    "householdType": "독거",
-    "isLivingAlone": true,
+    "sidoCode": "11",
+    "sigunguCode": "11680",
+    "incomeType": "BASIC_PENSION",
+    "householdType": "LIVING_ALONE",
     "isDisabled": false,
-    "isSingleParentGrandparent": false,
     "isMultiChild": false,
     "isMulticulturalNorthDefector": false,
     "isVeteran": false
@@ -230,6 +229,8 @@ ISO-8601 (예: `2026-05-15T15:00:00`). 응답의 `timestamp`, `createdAt` 등 �
 ```
 
 `isCompleted`는 row 존재 여부 — 프론트가 입력 강제 / 카드 표시 흐름 분기에 사용.
+
+**필드 변경 이력**: Step 1~10 재설계로 `sido`/`sigungu`(자유 텍스트) → `sidoCode`/`sigunguCode`(REGION 코드), `incomeType`/`householdType` 문자열 → Enum name(`BASIC_PENSION`, `LIVING_ALONE` 등), boolean 6종 → 4종(`isLivingAlone`/`isSingleParentGrandparent` 제거 — `householdType`이 흡수). 한글 라벨은 클라이언트가 `GET /api/regions`로 lookup하거나 enum value 자체를 화면용 label과 매핑해 사용.
 
 ---
 
@@ -240,19 +241,30 @@ ISO-8601 (예: `2026-05-15T15:00:00`). 응답의 `timestamp`, `createdAt` 등 �
 - 명시적 `null` → **변경 없음** (Jackson record 한계로 absent ↔ explicit null 구분 불가)
 - 필드 클리어 동작 미지원 (필요해지면 별도 phase에서 JsonNullable 도입 검토)
 
-**Request (예시 — 거주지·독거만 갱신)**
+**Request (예시 — 거주지·가구형태만 갱신)**
 ```json
-{ "sido": "서울특별시", "sigungu": "강남구", "isLivingAlone": true }
+{ "sidoCode": "11", "sigunguCode": "11680", "householdType": "LIVING_ALONE" }
 ```
 
 | 필드 | 타입 | 허용값 |
 |---|---|---|
 | `birthDate` | String (YYYY-MM-DD) | LocalDate |
 | `gender` | enum | `M` / `F` / `NONE` |
-| `sido`, `sigungu`, `incomeType`, `householdType` | String | 자유 텍스트 |
-| `isLivingAlone` 외 boolean 5종 | Boolean | true/false |
+| `sidoCode` | String (2자리) | REGION에 존재해야 함. 예: `"11"` |
+| `sigunguCode` | String (5자리, nullable) | sidoCode와 같은 행에 존재해야 함. 예: `"11680"` |
+| `incomeType` | enum | `NATIONAL_BASIC_LIVING` / `NEAR_POVERTY` / `BASIC_PENSION` / `GENERAL` / `UNKNOWN` |
+| `householdType` | enum | `LIVING_ALONE` / `COUPLE` / `WITH_CHILDREN` / `GRANDPARENT_GRANDCHILD` / `OTHER` |
+| `isDisabled`, `isMultiChild`, `isMulticulturalNorthDefector`, `isVeteran` | Boolean | true/false (총 4종) |
+
+**REGION 검증 규칙** (Step 4~5):
+- `sigunguCode`만 단독 입력 → 거부
+- `sidoCode`가 REGION에 없음 → 거부
+- `sigunguCode`가 입력한 `sidoCode` 산하가 아님 → 거부
+- 위 거부 시 모두 `INVALID_REGION_CODE` (HTTP 400).
 
 **Response 200**: 3-1과 동일 구조 (갱신된 전체 프로필).
+
+**주요 에러**: `INVALID_REGION_CODE` (400) — 행정구역 검증 실패
 
 ---
 
@@ -300,7 +312,7 @@ ISO-8601 (예: `2026-05-15T15:00:00`). 응답의 `timestamp`, `createdAt` 등 �
 
 ### 4-1. `GET /api/welfares` — 동적 검색
 
-> 비로그인 접근 가능. 로그인 시 본인 프로필 자동 반영 + 북마크 여부 채워짐.
+> 비로그인 접근 가능. 로그인 시 본인 북마크 여부만 자동 반영(`isBookmarked`). Step 6에서 `applyMyProfile` 정책 폐기 — 검색 조건은 사용자가 명시한 query param만 사용한다.
 
 **Query Parameters**
 
@@ -310,7 +322,6 @@ ISO-8601 (예: `2026-05-15T15:00:00`). 응답의 `timestamp`, `createdAt` 등 �
 | `category` | String | - | 단일 카테고리 코드 (예: `THM001`) |
 | `region` | String | - | 지역명. LOCAL 자식만 매칭. CENTRAL/PRIVATE는 항상 통과, SEOUL은 "서울" 포함 시 통과 |
 | `welfareType` | enum | - | `CENTRAL` / `LOCAL` / `PRIVATE` / `SEOUL` |
-| `applyMyProfile` | boolean | true | 로그인 + true → boolean 5종 자동 조건. 비로그인이면 무시 |
 | `page` | int | 0 | 0-based |
 | `size` | int | 10 | 1~50 클램프 |
 
@@ -394,6 +405,60 @@ ISO-8601 (예: `2026-05-15T15:00:00`). 응답의 `timestamp`, `createdAt` 등 �
 ```
 
 **주요 에러**: `VALIDATION_FAILED` (400) — `type` 미지정 또는 잘못된 값
+
+---
+
+## 5-2. Region 도메인 (공개, Step 1·8 신규)
+
+### `GET /api/regions` — 행정구역 마스터 조회
+
+> 비로그인 접근 가능. 시드 적재(Step 8) 후 17 시도 + 약 229 시군구 응답.
+> 프론트 cascading select(시도→시군구) 패턴에 사용.
+
+**Query Parameters**
+
+| 파라미터 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `sido` | String | - | 시도 코드 (2자리). 지정 시 해당 시도 시군구 평면 응답, 미지정 시 시도별 그루핑 |
+
+#### 응답 형태 A — sido 미지정: 시도별 그루핑
+
+```json
+{
+  "status": "SUCCESS",
+  "data": [
+    {
+      "sidoCode": "11",
+      "sidoName": "서울특별시",
+      "sigungus": [
+        { "code": "11110", "name": "종로구" },
+        { "code": "11680", "name": "강남구" }
+      ]
+    },
+    {
+      "sidoCode": "36",
+      "sidoName": "세종특별자치시",
+      "sigungus": [ { "code": null, "name": null } ]
+    }
+  ]
+}
+```
+
+#### 응답 형태 B — sido 지정: 해당 시도 시군구 평면
+
+```json
+{
+  "status": "SUCCESS",
+  "data": [
+    { "sidoCode": "11", "sidoName": "서울특별시", "sigunguCode": "11110", "sigunguName": "종로구" },
+    { "sidoCode": "11", "sidoName": "서울특별시", "sigunguCode": "11680", "sigunguName": "강남구" }
+  ]
+}
+```
+
+**세종특별자치시**: 시군구 없음 → 단일 행, `sigunguCode/sigunguName = null`.
+
+**유효 sido 코드**: 17개 — `11`(서울특별시), `26`(부산광역시), `27`(대구광역시), `28`(인천광역시), `29`(광주광역시), `30`(대전광역시), `31`(울산광역시), `36`(세종특별자치시), `41`(경기도), `43`(충청북도), `44`(충청남도), `46`(전라남도), `47`(경상북도), `48`(경상남도), `50`(제주특별자치도), `51`(강원특별자치도), `52`(전북특별자치도).
 
 ---
 
@@ -484,7 +549,7 @@ ISO-8601 (예: `2026-05-15T15:00:00`). 응답의 `timestamp`, `createdAt` 등 �
 
 ---
 
-## 9. 엔드포인트 요약 표 (16개)
+## 9. 엔드포인트 요약 표 (17개)
 
 | # | Method | Path | 인증 | 도메인 | 설명 |
 |---|---|---|---|---|---|
@@ -496,14 +561,15 @@ ISO-8601 (예: `2026-05-15T15:00:00`). 응답의 `timestamp`, `createdAt` 등 �
 | 6 | PUT | `/api/users/me/profile` | ✅ | User | 프로필 부분 갱신 |
 | 7 | PUT | `/api/users/me/password` | ✅ | User | 비밀번호 변경 |
 | 8 | DELETE | `/api/users/me` | ✅ | User | 회원 탈퇴 |
-| 9 | GET | `/api/welfares` | Optional | Welfare | 동적 검색 |
+| 9 | GET | `/api/welfares` | Optional | Welfare | 동적 검색 (Step 6: applyMyProfile 제거됨) |
 | 10 | GET | `/api/welfares/{id}` | Optional | Welfare | 상세 조회 |
 | 11 | GET | `/api/categories` | - | Category | 카테고리 목록 |
-| 12 | POST | `/api/bookmarks/{welfareId}` | ✅ | Bookmark | 북마크 추가 (Idempotent) |
-| 13 | DELETE | `/api/bookmarks/{welfareId}` | ✅ | Bookmark | 북마크 삭제 |
-| 14 | GET | `/api/bookmarks` | ✅ | Bookmark | 내 북마크 목록 |
-| 15 | POST | `/api/chat` | ✅ | Chat | 챗봇 호출 |
-| 16 | GET | `/api/health` | - | Health | 헬스체크 |
+| 12 | GET | `/api/regions` | - | Region | **신규**: 행정구역 마스터 (cascading select용) |
+| 13 | POST | `/api/bookmarks/{welfareId}` | ✅ | Bookmark | 북마크 추가 (Idempotent) |
+| 14 | DELETE | `/api/bookmarks/{welfareId}` | ✅ | Bookmark | 북마크 삭제 |
+| 15 | GET | `/api/bookmarks` | ✅ | Bookmark | 내 북마크 목록 |
+| 16 | POST | `/api/chat` | ✅ | Chat | 챗봇 호출 |
+| 17 | GET | `/api/health` | - | Health | 헬스체크 |
 
 > `Optional`은 비로그인도 접근 가능하나 로그인 시 응답이 풍부해짐을 의미.
 
@@ -514,3 +580,4 @@ ISO-8601 (예: `2026-05-15T15:00:00`). 응답의 `timestamp`, `createdAt` 등 �
 | 일자 | 변경 | 작성자 |
 |---|---|---|
 | 2026-05-15 | Phase 6 초안 작성 — Phase 1~5까지 16개 엔드포인트 정리 | MOZI 백엔드 |
+| 2026-05-17 | USER_PROFILE_REDESIGN Step 1~10 반영 — GET /api/regions 신규(17개), User 프로필 필드 6개 교체(sidoCode/sigunguCode + Enum + boolean 4종), Welfare 검색 applyMyProfile 제거, INVALID_REGION_CODE 에러 신규 | MOZI 백엔드 |

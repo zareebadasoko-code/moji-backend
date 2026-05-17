@@ -79,6 +79,7 @@
 | `USER_NOT_FOUND` | 404 | "사용자를 찾을 수 없어요." | 토큰의 userId가 DB에 없을 때 (정상 흐름에선 거의 안 나옴 — 탈퇴 후 토큰 재사용 등) | 토큰 클리어 + 로그인 페이지 |
 | `PASSWORD_MISMATCH` | 400 | "현재 비밀번호가 일치하지 않아요." | `PUT /api/users/me/password` 시 currentPassword 불일치 | 현재 비밀번호 입력란 옆에 표시 |
 | `SAME_PASSWORD` | 400 | "새 비밀번호가 현재 비밀번호와 같아요." | 새 비밀번호가 현재와 동일 | 새 비밀번호 입력란 옆에 표시 |
+| `INVALID_REGION_CODE` | 400 | "행정구역 코드가 올바르지 않아요." (구체 메시지는 케이스별 다름) | `PUT /api/users/me/profile` 시 sidoCode/sigunguCode 검증 실패. 케이스 3종: (1) sigunguCode 단독 입력, (2) sidoCode가 REGION에 없음, (3) sidoCode-sigunguCode 조합 불일치 | 지역 선택 UI 옆에 표시 + `GET /api/regions`로 cascading select 재구성 안내 |
 
 ### 2-4. Welfare 도메인 (복지 검색·상세)
 

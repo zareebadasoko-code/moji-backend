@@ -1,7 +1,7 @@
 # MOZI Backend API Spec (Draft)
 
-> Phase 0 작성 시점의 초안. 실제 구현이 끝난 Phase 6에서 `API_SPEC.md`로 자동 생성/정리한다.
-> 본 문서는 프론트엔드 연계 전까지의 합의문 역할을 하며, 변경 시 PR/커밋으로 이력 남긴다.
+> Phase 0 작성 시점의 초안. **확정 명세는 `API_SPEC.md`**를 참조 (Phase 6 작성 + USER_PROFILE_REDESIGN Step 10 갱신).
+> 본 문서는 초안이지만 일관성을 위해 주요 변경(2026-05-17: applyMyProfile 제거, GET /api/regions 신규 등)을 반영.
 
 ---
 
@@ -89,7 +89,8 @@
 | 7 | UserProfile | PUT | `/api/users/me/profile` | ✅ | `UserProfileDto` (부분 필드 허용) | `UserProfileDto` (갱신본) | Phase 4 |
 | 8 | User | PUT | `/api/users/me/password` | ✅ | `{ currentPassword, newPassword }` | `{ changed: true }` | Phase 4 |
 | 9 | User | DELETE | `/api/users/me` | ✅ | - | `{ withdrawn: true }` | Phase 4 |
-| 10 | Welfare | GET | `/api/welfares` | ⭕ Optional† | `keyword?, category?, region?, welfareType?, applyMyProfile?, page=0, size=10` | 페이지(`WelfareSummaryDto[]`) | Phase 4 |
+| 10 | Welfare | GET | `/api/welfares` | ⭕ Optional† | `keyword?, category?, region?, welfareType?, page=0, size=10` (Step 6: applyMyProfile 제거) | 페이지(`WelfareSummaryDto[]`) | Phase 4 |
+| 17 | Region | GET | `/api/regions` | ❌ | `sido?` | 시도 그루핑 또는 시군구 평면 (Step 1·8 신규) | USER_PROFILE_REDESIGN |
 | 11 | Welfare | GET | `/api/welfares/{id}` | ⭕ Optional | - | `WelfareDetailDto` (`isBookmarked` 포함) | Phase 4 |
 | 12 | Bookmark | POST | `/api/bookmarks/{welfareId}` | ✅ | - | `{ bookmarkId }` (이미 있으면 200 idempotent) | Phase 4 |
 | 13 | Bookmark | DELETE | `/api/bookmarks/{welfareId}` | ✅ | - | `{ deleted: true }` | Phase 4 |
@@ -97,7 +98,7 @@
 | 15 | Chat | POST | `/api/chat` | ✅ | `{ message, conversationId? }` | `{ reply, welfares: WelfareSummaryDto[], conversationId }` | Phase 5 |
 | 16 | Category | GET | `/api/categories` | ❌ | `type=THEME\|STATUS` | `CategoryDto[]` | Phase 4 |
 
-> † **Optional 인증**: 토큰이 있으면 사용자 `UserProfile`을 자동 필터 조건에 추가 (단, `applyMyProfile=false`로 끌 수 있음). 비로그인은 명시 query param만으로 조회.
+> † **Optional 인증**: 토큰이 있으면 응답의 `isBookmarked`가 자동 채워짐. **2026-05-17 USER_PROFILE_REDESIGN Step 6 이후**: 본인 프로필 자동 필터(`applyMyProfile`) 정책 폐기 — 검색은 명시 query param만 사용.
 
 ---
 
@@ -114,9 +115,10 @@
 | `category` | String | ❌ | Category code 단일 값 | `의료` |
 | `region` | String | ❌ | 지역명. CENTRAL/PRIVATE는 region 무관하게 항상 포함, LOCAL은 regionName LIKE 매칭, SEOUL은 region에 "서울" 포함 시에만 통과 | `서울특별시` |
 | `welfareType` | enum | ❌ | `CENTRAL` / `LOCAL` / `PRIVATE` / `SEOUL` 중 하나 | `LOCAL` |
-| `applyMyProfile` | boolean | ❌ | 본인 프로필 조건 자동 적용 여부 (기본 `true`, 로그인 사용자에 한함) | `false` |
 | `page` | int | ❌ | 0부터 시작, 기본 0 | `0` |
 | `size` | int | ❌ | 페이지당 건수, 기본 10, 최대 50 | `10` |
+
+> ⚠️ **Step 6에서 `applyMyProfile` 파라미터 폐기됨** (2026-05-17). 본인 맞춤 추천은 `POST /api/chat` 흐름이 전담.
 
 ### 3-2. 동작 규칙
 
@@ -131,19 +133,6 @@ keyword=병원비 & category=의료 & region=서울특별시
 GET /api/welfares
 → 전체 복지를 최신순으로 페이지네이션 반환
 ```
-
-**`applyMyProfile` 동작 (로그인 사용자 전용)**:
-
-| 사용자 | 기본값 | 동작 |
-|---|---|---|
-| 비로그인 | (무관) | 본인 프로필 자동 적용 없음 |
-| 로그인 + 프로필 설정됨 | `true` | 요청 query params + 본인 프로필 조건 모두 적용 |
-| 로그인 + 프로필 설정됨 + `applyMyProfile=false` | - | query params만 사용 (가족/지인 검색 시) |
-| 로그인 + 프로필 미설정 | `false` 강제 | query params만 사용 |
-
-> 💡 **사용 시나리오**:
-> - 본인용 검색: 토글 ON (기본). "장애 있는 70세 노인용" 자동 필터.
-> - 가족/친구 검색: 토글 OFF. 다른 조건의 사람을 위해 자유 검색.
 
 ### 3-3. `region` 파라미터 동작 (출처별 분기)
 
@@ -186,13 +175,10 @@ GET /api/welfares?category=의료
 # 키워드 + 카테고리
 GET /api/welfares?keyword=지원&category=주거
 
-# 본인 조건 자동 적용 (기본)
+# 검색은 명시 query param만 사용 (Step 6 이후)
 GET /api/welfares?keyword=병원비
-  → 로그인 사용자면 본인 프로필 조건도 자동 추가
-
-# 가족용 검색 (본인 조건 끄기)
-GET /api/welfares?keyword=병원비&applyMyProfile=false
-  → query params만으로 검색
+  → 로그인이든 비로그인이든 동일한 검색 결과
+  → 로그인 사용자만 응답에 isBookmarked 자동 채워짐
 
 # 모든 조건 조합
 GET /api/welfares?keyword=노인&category=의료&region=서울특별시&welfareType=LOCAL&page=0&size=20
@@ -202,22 +188,22 @@ GET /api/welfares?keyword=노인&category=의료&region=서울특별시&welfareT
 
 ## 4. DTO 필드 요지
 
-### 4-1. `UserProfileDto`
+### 4-1. `UserProfileDto` (Step 1~10 재설계 적용)
 | 필드 | 타입 | 비고 |
 |---|---|---|
 | `isCompleted` | `boolean` | 프로필이 한 번이라도 저장됐는지 (응답 전용) |
 | `birthDate` | `LocalDate` | nullable |
 | `gender` | `enum { M, F, NONE }` | nullable |
-| `sido` | `String` | 거주 시도 |
-| `sigungu` | `String` | 거주 시군구 |
-| `incomeType` | `String` | 기초연금수급자 등 |
-| `householdType` | `String` | 독거 / 부부 / 조손 등 |
-| `isLivingAlone` | `boolean` | 독거 여부 |
-| `isDisabled` | `boolean` | |
-| `isSingleParentGrandparent` | `boolean` | 한부모·조손 |
+| `sidoCode` | `String(2)` | REGION 마스터 참조 (예: `"11"`) |
+| `sigunguCode` | `String(5)` | REGION 마스터 참조, 시도만 선택은 null (예: `"11680"`) |
+| `incomeType` | `enum IncomeType` | 5종: `NATIONAL_BASIC_LIVING`/`NEAR_POVERTY`/`BASIC_PENSION`/`GENERAL`/`UNKNOWN` |
+| `householdType` | `enum HouseholdType` | 5종: `LIVING_ALONE`/`COUPLE`/`WITH_CHILDREN`/`GRANDPARENT_GRANDCHILD`/`OTHER` |
+| `isDisabled` | `boolean` | 장애 여부 |
 | `isMultiChild` | `boolean` | 다자녀 |
 | `isMulticulturalNorthDefector` | `boolean` | 다문화·탈북민 |
 | `isVeteran` | `boolean` | 보훈대상자 |
+
+> ⚠️ **2026-05-17 USER_PROFILE_REDESIGN 적용**: `sido`/`sigungu` 자유 텍스트 → 코드 + REGION, `incomeType`/`householdType` 문자열 → Enum, boolean 6종 → 4종(`isLivingAlone`/`isSingleParentGrandparent` 제거 — `householdType`이 흡수). 자세한 영향은 `FRONTEND_MIGRATION_NOTES.md` 참조.
 
 > 💡 **PUT 동작 정책 (MVP)**: 요청에 포함되지 않은 필드는 변경되지 않음. 명시적으로 `null`을 보내도 변경되지 않음(무변경).
 > Jackson record + nullable 필드 조합에서 absent와 explicit null을 구분할 수 없어 두 케이스를 모두 "무변경"으로 통일했다.

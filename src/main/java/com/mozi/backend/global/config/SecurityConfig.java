@@ -83,7 +83,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/health").permitAll()
                         // Phase 4-2: 복지 검색·상세·카테고리는 비로그인도 접근 가능 (Optional auth)
                         // 로그인 시 isBookmarked + applyMyProfile 자동 적용, 비로그인 시엔 무시
-                        .requestMatchers("/api/welfares", "/api/welfares/**", "/api/categories").permitAll()
+                        // Step 1 (USER_PROFILE_REDESIGN): /api/regions 신규 — Region 마스터 조회는 비로그인 접근
+                        .requestMatchers("/api/welfares", "/api/welfares/**", "/api/categories", "/api/regions").permitAll()
                         // Phase 6: Springdoc OpenAPI + Swagger UI 경로 공개. 운영 환경에선 별도 차단 검토.
                         .requestMatchers(
                                 "/v3/api-docs", "/v3/api-docs/**",

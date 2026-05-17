@@ -5,8 +5,6 @@ import com.mozi.backend.domain.user.entity.HouseholdType;
 import com.mozi.backend.domain.user.entity.IncomeType;
 import com.mozi.backend.domain.user.entity.UserProfile;
 
-import java.time.LocalDate;
-
 /**
  * 챗봇 서버로 전송할 사용자 컨텍스트 record (외부 API 페이로드).
  *
@@ -14,16 +12,20 @@ import java.time.LocalDate;
  * 사용자가 프로필을 입력하지 않았으면 `profile = null`로 전송 — 챗봇 LLM이
  * 컨텍스트 없이도 일반적 답변을 줄 수 있도록 처리 권장 (CHATBOT_API_CONTRACT 참조).
  *
- * Step 3 재설계 임시 매핑:
- *  - 행정구역 코드(sidoCode/sigunguCode)는 그대로 전송 (Step 7에서 한글 라벨 변환 예정)
- *  - incomeType/householdType은 enum.label() 한글 라벨로 변환 전송
+ * Step 7 본격 매핑 (USER_PROFILE_REDESIGN §2-5):
+ *  - 행정구역: sidoCode/sigunguCode → sidoName/sigunguName 한글 라벨로 변환 전송
+ *  - 소득·가구: IncomeType/HouseholdType enum → enum.label() 한글 라벨
+ *  - 나이: birthDate(YYYY-MM-DD) → age(만 나이 정수). 개인정보 최소화 원칙상 birthDate 미전송
  *  - boolean 4종 (isDisabled/isMultiChild/isMulticulturalNorthDefector/isVeteran)
- *  - birthDate는 그대로 (Step 7에서 age 변환 추가 검토)
+ *
+ * REGION 마스터 lookup으로 sidoName/sigunguName을 변환하므로 정적 from()이 아니라
+ * ChatService에서 미리 라벨/나이를 계산해 본 record에 주입하는 방식으로 협력한다
+ * (Region 시드 미적재 상태에서는 sidoName/sigunguName이 null로 전달됨).
  *
  * `null`인 필드는 Jackson 기본 직렬화로 JSON에 그대로 포함됨 (챗봇 측에서 누락 처리).
  *
  * @param userId MOZI DB의 사용자 PK (Long)
- * @param profile UserProfile 8 필드 (null 가능 — 프로필 미입력 시)
+ * @param profile 신규 스키마 프로필 (null 가능 — 프로필 미입력 시)
  */
 public record ChatbotUserContext(
         Long userId,
@@ -31,23 +33,27 @@ public record ChatbotUserContext(
 ) {
 
     /**
-     * UserProfile 엔티티 → 외부 페이로드 변환.
+     * UserProfile 엔티티 + 사전 변환된 라벨/나이 → 외부 페이로드 변환.
      *
-     * Lazy creation 정책상 UserProfile이 null일 수 있어 호출 측이 null 검사 후 본 메서드 호출 권장.
-     * Step 7에서 본격 라벨 변환·age 변환을 마무리 예정 — 본 메서드는 그 중간 단계.
+     * sidoName/sigunguName/age는 ChatService가 REGION 마스터 lookup과 Clock 기반
+     * 만 나이 계산을 수행해 미리 변환한 값을 전달한다. 본 메서드는 단순 매핑.
      *
      * @param userId 사용자 PK
      * @param userProfile 영속화된 UserProfile (null 아님)
+     * @param sidoName 변환된 시도 한글 이름 (예: "서울특별시"). REGION 미존재면 null
+     * @param sigunguName 변환된 시군구 한글 이름 (예: "강남구"). 시도만 선택했거나 미존재면 null
+     * @param age 만 나이 정수 (birthDate가 null이면 null)
      * @return profile 채워진 ChatbotUserContext
      */
-    public static ChatbotUserContext from(Long userId, UserProfile userProfile) {
+    public static ChatbotUserContext from(Long userId, UserProfile userProfile,
+                                          String sidoName, String sigunguName, Integer age) {
         return new ChatbotUserContext(
                 userId,
                 new Profile(
-                        userProfile.getBirthDate(),
+                        age,
                         userProfile.getGender(),
-                        userProfile.getSidoCode(),
-                        userProfile.getSigunguCode(),
+                        sidoName,
+                        sigunguName,
                         labelOf(userProfile.getIncomeType()),
                         labelOf(userProfile.getHouseholdType()),
                         userProfile.isDisabled(),
@@ -71,9 +77,6 @@ public record ChatbotUserContext(
     /**
      * IncomeType enum → 한글 라벨 변환 (null-safe).
      *
-     * 챗봇 서버가 한글 컨텍스트를 그대로 LLM에 전달하므로 코드/enum 이름이 아닌
-     * 사용자 친화 라벨로 변환해 보낸다.
-     *
      * @param incomeType IncomeType enum (null 가능)
      * @return 한글 라벨 또는 null
      */
@@ -92,16 +95,15 @@ public record ChatbotUserContext(
     }
 
     /**
-     * 챗봇 서버로 전송할 프로필 페이로드.
+     * 챗봇 서버로 전송할 프로필 페이로드 (Step 7 본격 매핑).
      *
-     * Step 3 재설계 후 8 필드 구조 — 행정구역은 코드, 소득·가구는 한글 라벨,
-     * boolean은 4종. Step 7에서 행정구역도 한글 라벨로 변환하고 birthDate를 age로
-     * 추가 변환할 예정.
+     * Wire format: 행정구역/소득/가구 모두 한글 라벨, 나이는 만 나이 정수.
+     * 챗봇 LLM이 한국어 컨텍스트를 그대로 활용 가능하도록 설계.
      *
-     * @param birthDate 생년월일
+     * @param age 만 나이 (예: 78). birthDate 미입력 시 null
      * @param gender 성별 (M/F/NONE)
-     * @param sidoCode 거주 시도 코드 (예: "11") — Step 7에서 라벨 변환 예정
-     * @param sigunguCode 거주 시군구 코드 (예: "11680")
+     * @param sidoName 거주 시도 한글 이름 (예: "서울특별시"). REGION 미매칭 시 null
+     * @param sigunguName 거주 시군구 한글 이름 (예: "강남구"). 시도만 선택 또는 미매칭 시 null
      * @param incomeType 소득 유형 한글 라벨 (예: "기초연금수급자")
      * @param householdType 가구 형태 한글 라벨 (예: "혼자 살아요 (독거)")
      * @param isDisabled 장애 여부
@@ -110,10 +112,10 @@ public record ChatbotUserContext(
      * @param isVeteran 보훈대상자 여부
      */
     public record Profile(
-            LocalDate birthDate,
+            Integer age,
             Gender gender,
-            String sidoCode,
-            String sigunguCode,
+            String sidoName,
+            String sigunguName,
             String incomeType,
             String householdType,
             boolean isDisabled,
@@ -124,4 +126,5 @@ public record ChatbotUserContext(
     }
 }
 // 이 record의 역할: 챗봇 서버 외부 페이로드 정의 — UserProfile 노출 회피 + 외부 계약 안정성.
-// Step 3 재설계 임시 매핑 — Step 7에서 라벨/age 변환 마무리 예정.
+// Step 7 본격 매핑 — 행정구역 코드→한글 라벨, birthDate→age, enum→label 모두 적용.
+// 라벨/나이 변환은 ChatService 책임 (REGION 마스터·Clock 의존)이고 본 record는 단순 매핑만 담당.

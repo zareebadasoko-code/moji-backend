@@ -4,6 +4,7 @@ import com.mozi.backend.domain.region.entity.Region;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Region 마스터 영속성 접근 인터페이스.
@@ -53,6 +54,28 @@ public interface RegionRepository extends JpaRepository<Region, Long> {
      * @return 두 코드가 같은 행에 모두 존재하면 true
      */
     boolean existsBySidoCodeAndSigunguCode(String sidoCode, String sigunguCode);
+
+    /**
+     * 시군구 코드로 region 행 lookup (Step 7 챗봇 라벨 변환용).
+     *
+     * sigunguCode는 UNIQUE 제약이 있어 0~1개만 가능. 결과 row의 sidoName/sigunguName을
+     * 챗봇에 전송한다.
+     *
+     * @param sigunguCode 시군구 코드 (예: "11680")
+     * @return 해당 region 행 (없으면 Optional.empty)
+     */
+    Optional<Region> findBySigunguCode(String sigunguCode);
+
+    /**
+     * 시도 코드로 첫 region 행 lookup (Step 7 챗봇 라벨 변환용).
+     *
+     * 사용자가 "시도만 선택"한 경우 sidoName만 추출하기 위함. 동일 sidoCode를 가진
+     * 여러 행 중 어느 것이든 sidoName은 같으므로 first로 충분.
+     *
+     * @param sidoCode 시도 코드
+     * @return 해당 sidoCode를 가진 region 행 중 하나 (없으면 Optional.empty)
+     */
+    Optional<Region> findFirstBySidoCode(String sidoCode);
 }
 // 이 인터페이스의 역할: Region 마스터의 단일 영속성 진입점.
 // 시드 적재(Step 8) 후엔 read-only로 동작하므로 향후 캐시(@Cacheable) 도입도 고려 가능.

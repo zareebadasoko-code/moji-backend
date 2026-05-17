@@ -11,6 +11,10 @@
 ---
 
 ## 📊 1. 현재 데이터베이스 초안 (As-Is ERD)
+
+> ⚠️ **본 As-Is는 역사 기록입니다.** 현재 운영 스키마는 §4 To-Be를 따르며, USER_PROFILE은
+> Step 1~10(2026-05-17)에서 재설계되었습니다 (§4-2 (J) 참조). 본 §1은 설계 변천 추적용으로만 유지.
+
 ```mermaid
 erDiagram
     USER_PROFILE {
@@ -270,6 +274,7 @@ erDiagram
     USER ||--|| USER_PROFILE : has
     USER ||--o{ BOOKMARK : owns
     USER ||--o{ REFRESH_TOKEN : issues
+    REGION ||..o{ USER_PROFILE : "코드 참조 (FK 없음)"
     WELFARE_COMMON ||--o{ BOOKMARK : "is bookmarked"
     WELFARE_COMMON ||--o| WELFARE_CENTRAL : "extends (JOINED)"
     WELFARE_COMMON ||--o| WELFARE_LOCAL   : "extends (JOINED)"
@@ -299,17 +304,25 @@ erDiagram
         BIGINT id PK
         BIGINT user_id FK "UK, 1:1 with USER"
         DATE birth_date
-        VARCHAR(10) gender "M / F / NONE"
-        VARCHAR(20) sido
-        VARCHAR(40) sigungu
-        VARCHAR(30) income_type
-        VARCHAR(30) household_type
-        BOOLEAN is_living_alone
+        VARCHAR(10) gender "ENUM(M, F, NONE)"
+        VARCHAR(2) sido_code "REGION 참조 (FK 없음, 앱 검증)"
+        VARCHAR(5) sigungu_code "REGION 참조 (시도만 선택 nullable)"
+        VARCHAR(30) income_type "ENUM(IncomeType 5종)"
+        VARCHAR(30) household_type "ENUM(HouseholdType 5종)"
         BOOLEAN is_disabled
-        BOOLEAN is_single_parent_grandparent
         BOOLEAN is_multi_child
         BOOLEAN is_multicultural_north_defector
         BOOLEAN is_veteran
+        DATETIME created_at
+        DATETIME updated_at
+    }
+
+    REGION {
+        BIGINT id PK "AUTO_INCREMENT"
+        VARCHAR(2) sido_code "법정동코드 앞 2자리"
+        VARCHAR(20) sido_name "예: 서울특별시, 강원특별자치도"
+        VARCHAR(5) sigungu_code "UK, 법정동코드 앞 5자리, 세종은 NULL"
+        VARCHAR(40) sigungu_name "예: 강남구, 의정부시. 세종은 NULL"
         DATETIME created_at
         DATETIME updated_at
     }
@@ -454,6 +467,40 @@ erDiagram
   - `REFRESH_TOKEN` (1:N)
 - JPA 매핑: `@OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)`
 - DB FK 제약: `ON DELETE CASCADE` 명시 (FK 정의 시).
-- **Cascade 대상 아님**: `WELFARE_*` (복지 정보), `WELFARE_CATEGORY`, `CATEGORY` — 사용자와 무관한 공용 데이터.
+- **Cascade 대상 아님**: `WELFARE_*` (복지 정보), `WELFARE_CATEGORY`, `CATEGORY`, `REGION` — 사용자와 무관한 공용 데이터.
 - 비밀번호 변경 시에도 보안상 해당 user의 `REFRESH_TOKEN` 전체 삭제 → 다중 기기 강제 재로그인.
+
+#### (I) REGION 마스터 (USER_PROFILE_REDESIGN Step 1·8)
+- **목적**: USER_PROFILE의 `sido_code`/`sigungu_code` 검증 + 프론트 cascading select(시도→시군구) 응답.
+- **데이터 출처**: 행정안전부 법정동코드 (마지막 6자리=0인 시군구 단위만 추출, 약 229행).
+- **FK 미설정 정책**:
+  - USER_PROFILE은 REGION에 FK를 걸지 않는다 — "시도만 선택" 케이스(sigunguCode=null + sidoCode 존재)를 단일 FK로 표현하기 까다롭기 때문.
+  - 대신 `RegionRepository.existsBySidoCode` / `existsBySidoCodeAndSigunguCode`로 **앱 레벨 검증**.
+  - 검증 실패 시 `InvalidRegionException` (errorCode `INVALID_REGION_CODE`, HTTP 400).
+- **시도 정보 비정규화**: 각 행이 시군구 1개를 표현하되 `sido_code`/`sido_name`을 함께 보관(17개 시도라 중복 부담 무시). 시도 목록은 `SELECT DISTINCT sido_code, sido_name`.
+- **엣지 케이스**:
+  - 세종특별자치시: 시군구 없음 → 단일 행, `sigungu_code/sigungu_name = NULL`.
+  - 제주특별자치도: 제주시/서귀포시 2행.
+  - 강원·전북 특별자치도: 2023~2024 행정 변경 반영 (sido_code 51/52).
+- **시드**: `seed-data/region/region.json` (행정안전부 표준 + 일반행정구 제외 + 세종 단일 행) → `RegionSeedAdapter` + `RegionSeedLoader`가 부팅 시 자동 적재.
+- **명칭 정책**: 풀네임 사용("서울특별시" / "강남구"). `WELFARE_LOCAL.region_name` 크롤링 표기와 정합.
+
+#### (J) USER_PROFILE 재설계 이력 (USER_PROFILE_REDESIGN Step 1~10, 2026-05-17 완료)
+
+As-Is(초기 설계, 본 문서 §1) → To-Be(현재, §4-1) 핵심 변경:
+
+| 항목 | Before (As-Is) | After (To-Be) |
+|---|---|---|
+| 거주지 | `sido`/`sigungu` VARCHAR 자유 텍스트 | `sido_code`/`sigungu_code` + REGION 마스터 참조 |
+| 소득 유형 | `income_type` VARCHAR | `IncomeType` Enum 5종 |
+| 가구 형태 | `household_type` VARCHAR | `HouseholdType` Enum 5종 (독거·조손 흡수) |
+| boolean | 6종 (독거·장애·조손·다자녀·다문화·보훈) | **4종** (장애·다자녀·다문화·보훈) |
+| 검색 활용 | `applyMyProfile`로 boolean 5종 자동 반영 | 미사용 (검색은 명시 query param만) |
+| 챗봇 활용 | profile 12 필드 그대로 전송 | **profile 10 필드** + 한글 라벨/만 나이 변환 |
+| 행정구역 검증 | 없음 (자유 텍스트) | REGION 코드 존재 + 시도-시군구 일관성 |
+| 신규 테이블 | 없음 | `REGION` (229행 마스터) |
+| 신규 API | 없음 | `GET /api/regions`, `GET /api/regions?sido={code}` |
+| 신규 에러 | 없음 | `INVALID_REGION_CODE` (400) |
+
+근거 문서: `docs/USER_PROFILE_REDESIGN_PLAN.md` (단계별 영향 조사 + 검증 기준).
 

@@ -9,6 +9,8 @@ import com.mozi.backend.domain.chat.client.dto.ChatbotResponse;
 import com.mozi.backend.domain.chat.client.dto.ChatbotUserContext;
 import com.mozi.backend.domain.chat.dto.ChatRequest;
 import com.mozi.backend.domain.chat.dto.ChatResponse;
+import com.mozi.backend.domain.region.entity.Region;
+import com.mozi.backend.domain.region.repository.RegionRepository;
 import com.mozi.backend.domain.user.entity.UserProfile;
 import com.mozi.backend.domain.user.repository.UserProfileRepository;
 import com.mozi.backend.domain.welfare.dto.WelfareSummaryDto;
@@ -19,11 +21,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.Period;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -34,6 +40,7 @@ import java.util.stream.Collectors;
  * 핵심 흐름:
  * 1) conversationId 정규화 — 없으면 UUID v4 발급
  * 2) UserProfile 조회 (lazy creation 정책상 null 가능) → ChatbotUserContext 생성
+ *    Step 7: 행정구역 코드 → 한글 라벨, birthDate → age 변환을 본 서비스가 책임
  * 3) ChatbotClient 호출 — Mock 또는 실 구현체 (mock-enabled 토글로 분기)
  * 4) 추천 welfareId hydrate — 4-2/4-3 산출물(WelfareSummaryDto, EntityGraph 등) 재사용,
  *    챗봇 반환 순서 유지, 누락 ID는 WARN 로그 후 제외
@@ -48,9 +55,11 @@ public class ChatService {
 
     private final ChatbotClient chatbotClient;
     private final UserProfileRepository userProfileRepository;
+    private final RegionRepository regionRepository;
     private final WelfareCommonRepository welfareRepository;
     private final WelfareCategoryRepository welfareCategoryRepository;
     private final BookmarkRepository bookmarkRepository;
+    private final Clock clock;
 
     /**
      * 챗봇 호출 전체 흐름.
@@ -89,13 +98,79 @@ public class ChatService {
     /**
      * 사용자 프로필을 ChatbotUserContext로 변환 — 프로필 미입력 시 anonymous.
      *
-     * @return userId만 채워진(anonymous) 또는 12 필드 채운 ChatbotUserContext
+     * Step 7 본격 변환:
+     *  - 행정구역 코드 → REGION 마스터 lookup → sidoName/sigunguName 한글 라벨
+     *  - birthDate → Clock 기반 만 나이 정수(age)
+     *  - enum → label은 ChatbotUserContext.from()이 담당
+     *
+     * REGION 시드 미적재 상태에서는 sidoName/sigunguName이 null로 전송된다.
+     *
+     * @return userId만 채워진(anonymous) 또는 신규 스키마 8 필드 채운 ChatbotUserContext
      */
     @Transactional(readOnly = true)
     public ChatbotUserContext loadUserContext(Long userId) {
-        return userProfileRepository.findByUser_Id(userId)
-                .map(profile -> ChatbotUserContext.from(userId, profile))
-                .orElse(ChatbotUserContext.anonymous(userId));
+        Optional<UserProfile> maybeProfile = userProfileRepository.findByUser_Id(userId);
+        if (maybeProfile.isEmpty()) {
+            return ChatbotUserContext.anonymous(userId);
+        }
+        UserProfile profile = maybeProfile.get();
+        String sidoName = resolveSidoName(profile);
+        String sigunguName = resolveSigunguName(profile);
+        Integer age = calculateAge(profile.getBirthDate());
+        return ChatbotUserContext.from(userId, profile, sidoName, sigunguName, age);
+    }
+
+    /**
+     * sidoCode → sidoName 변환. sigunguCode가 있으면 거기서 sidoName도 함께 추출되므로
+     * 본 메서드는 "시도만 선택" 케이스를 위해 sigunguCode null인 경우만 lookup한다.
+     *
+     * @param profile 영속화된 UserProfile
+     * @return 시도 한글 이름 (없거나 REGION 미매칭이면 null)
+     */
+    private String resolveSidoName(UserProfile profile) {
+        if (profile.getSidoCode() == null) {
+            return null;
+        }
+        // sigunguCode가 있으면 resolveSigunguName 쪽 lookup이 동일 row를 만진다 — 중복 호출 회피
+        if (profile.getSigunguCode() != null) {
+            return regionRepository.findBySigunguCode(profile.getSigunguCode())
+                    .map(Region::getSidoName)
+                    .orElse(null);
+        }
+        return regionRepository.findFirstBySidoCode(profile.getSidoCode())
+                .map(Region::getSidoName)
+                .orElse(null);
+    }
+
+    /**
+     * sigunguCode → sigunguName 변환. sigunguCode가 null이면 null 반환.
+     *
+     * @param profile 영속화된 UserProfile
+     * @return 시군구 한글 이름 (없거나 REGION 미매칭이면 null)
+     */
+    private String resolveSigunguName(UserProfile profile) {
+        if (profile.getSigunguCode() == null) {
+            return null;
+        }
+        return regionRepository.findBySigunguCode(profile.getSigunguCode())
+                .map(Region::getSigunguName)
+                .orElse(null);
+    }
+
+    /**
+     * birthDate를 Clock 기준 만 나이로 변환.
+     *
+     * Clock 빈을 사용하므로 단위 테스트에서 시각 고정이 가능하다. Period 계산은
+     * 윤년·월말 경계를 자연스럽게 처리.
+     *
+     * @param birthDate 생년월일 (null 가능)
+     * @return 만 나이 정수 (birthDate가 null이면 null)
+     */
+    private Integer calculateAge(LocalDate birthDate) {
+        if (birthDate == null) {
+            return null;
+        }
+        return Period.between(birthDate, LocalDate.now(clock)).getYears();
     }
 
     /**
@@ -160,5 +235,6 @@ public class ChatService {
     }
 }
 // 이 클래스의 역할: 챗봇 호출 흐름의 단일 진입점.
+// Step 7에서 행정구역 라벨 변환 + 만 나이 계산까지 본 서비스가 책임. ChatbotUserContext는 단순 매핑만.
 // 외부 호출과 DB 트랜잭션을 의도적으로 분리해 장시간 lock 회피.
 // 추천 ID 누락은 그라스풀 처리 — UX 깨지지 않게 + WARN 로그로 추적성 확보.

@@ -14,8 +14,8 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
  * 자연키 String(VARCHAR 12). 자식별 단독 Repository는 두지 않고, 출처별
  * 필터링은 본 인터페이스의 findByWelfareType으로 처리한다.
  *
- * 검색 API의 동적 조건(keyword + applyMyProfile + region 등) 조합 쿼리는
- * Phase 4에서 Specification 또는 QueryDSL로 별도 보강 예정.
+ * 검색 API의 동적 조건(keyword + region + category 등) 조합 쿼리는
+ * Specification으로 처리한다 (WelfareSpecifications 참조).
  */
 public interface WelfareCommonRepository extends JpaRepository<WelfareCommon, String>, JpaSpecificationExecutor<WelfareCommon> {
 

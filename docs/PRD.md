@@ -122,22 +122,31 @@
 - **통신 방식**: REST API (HTTPS)
 - **백엔드의 역할**: 사용자 메시지 + 프로필 정보 → 챗봇 서버로 전달 → 응답 가공 후 반환
 
-#### 잠정 인터페이스 설계 (챗봇 팀과 최종 협의 필요)
+#### 인터페이스 설계 (Step 7 본격 매핑 적용, 2026-05-17)
+
+> 자세한 wire format은 `docs/CHATBOT_API_CONTRACT.md` §2 참조. 변경 요약은 `docs/CHATBOT_MIGRATION_NOTES.md`.
+
 ```
-POST {CHATBOT_SERVER_URL}/api/chat
+POST {CHATBOT_SERVER_URL}/chat
 Request:
 {
-  "userId": "uuid",
-  "userProfile": {
-    "birthYear": 1955,
-    "region": { "sido": "서울", "sigungu": "강남구" },
-    "incomeType": "기초연금수급자",
-    "householdType": "독거",
-    "isDisabled": false,
-    ...
-  },
   "message": "병원비 도움이 필요해",
-  "conversationId": "uuid (대화 세션 식별)"
+  "conversationId": "uuid (대화 세션 식별)",
+  "user": {
+    "userId": 1,
+    "profile": {
+      "age": 78,
+      "gender": "F",
+      "sidoName": "서울특별시",
+      "sigunguName": "강남구",
+      "incomeType": "기초연금수급자",       // 한글 라벨 (Enum.label())
+      "householdType": "혼자 살아요 (독거)",  // 한글 라벨
+      "isDisabled": false,
+      "isMultiChild": false,
+      "isMulticulturalNorthDefector": false,
+      "isVeteran": false
+    }
+  }
 }
 
 Response:

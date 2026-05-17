@@ -221,9 +221,12 @@ async function changePassword(currentPassword, newPassword) {
 ```
 1) POST /api/auth/signup
      ↓ accessToken + refreshToken 저장
-2) (선택) PUT /api/users/me/profile
+2) (선택) GET /api/regions       — 프로필 입력 화면 진입 전 시도/시군구 옵션 캐싱
+3) (선택) PUT /api/users/me/profile
      - 노년층은 프로필 입력 진입장벽이 높음. 건너뛰기 허용.
-3) GET /api/welfares?applyMyProfile=true (또는 false)
+     - sidoCode/sigunguCode는 GET /api/regions의 코드 값을 그대로 전송
+4) GET /api/welfares?keyword=...&category=...
+     - Step 6에서 applyMyProfile 정책 폐기 — 본인 프로필 자동 반영 X
      - 프로필 입력 안 했어도 키워드만으로 검색 가능
 ```
 
@@ -271,6 +274,44 @@ UI는 항상 "낙관적 업데이트"(클릭 즉시 별 아이콘 토글) + 응�
 2) 카드 클릭 → GET /api/welfares/{id}  (상세)
 3) 응답의 *Detail 4종 중 채워진 1개로 분기 렌더링
 ```
+
+### 3-7. 행정구역 cascading select (Step 1·8 신규)
+
+프로필 입력 화면에서 시도→시군구 2단계 선택을 위해 `GET /api/regions`를 한 번 호출해 캐싱:
+
+```javascript
+// 페이지 진입 시 1회 호출 (비로그인도 가능, permitAll)
+const { data: sidoGroups } = await apiCall('/api/regions');
+// sidoGroups: [
+//   { sidoCode: "11", sidoName: "서울특별시", sigungus: [{ code: "11680", name: "강남구" }, ...] },
+//   { sidoCode: "36", sidoName: "세종특별자치시", sigungus: [{ code: null, name: null }] },
+//   ...
+// ]
+
+// 1단계: 시도 select
+<select onChange={e => setSelectedSido(e.target.value)}>
+  {sidoGroups.map(g => <option value={g.sidoCode}>{g.sidoName}</option>)}
+</select>
+
+// 2단계: 선택된 시도의 시군구 select
+const sigungus = sidoGroups.find(g => g.sidoCode === selectedSido)?.sigungus ?? [];
+<select onChange={e => setSelectedSigungu(e.target.value)}>
+  <option value="">(시도만 선택)</option>
+  {sigungus.filter(s => s.code !== null).map(s =>
+    <option value={s.code}>{s.name}</option>
+  )}
+</select>
+
+// PUT 저장 시 코드 값 그대로 전송
+await apiCall('/api/users/me/profile', {
+  method: 'PUT',
+  body: JSON.stringify({ sidoCode: selectedSido, sigunguCode: selectedSigungu || null })
+});
+```
+
+**세종 처리**: `sidoCode="36"`은 산하 시군구가 없는 단일 행 — 시군구 선택을 비활성화하거나 "(시도만 선택)" 옵션 자동 적용.
+
+**대안 호출**: 특정 시도만 필요하면 `GET /api/regions?sido=11` — 평면 `RegionDto[]` 응답.
 
 ---
 
@@ -366,6 +407,21 @@ if (res.status === 'SUCCESS') {
 
 ### 6-2. 각 에러 코드별 정책
 [ERROR_CODES.md §4](./ERROR_CODES.md#4-프론트엔드-노출-가이드-요약) 참조.
+
+### 6-2-1. `INVALID_REGION_CODE` 처리 (Step 5 신규)
+
+`PUT /api/users/me/profile` 시 sidoCode/sigunguCode 검증 실패. 케이스 3종:
+1. **sigunguCode만 단독 입력** — 시도 선택 누락 → "시도부터 선택해주세요" UI 안내
+2. **sidoCode가 REGION에 없음** — 잘못된 코드 → cascading select를 `GET /api/regions`로 재구성
+3. **시도-시군구 조합 불일치** — UI 상태가 깨진 케이스 → 시도 변경 시 시군구 selectedValue 초기화
+
+```javascript
+if (res.errorCode === 'INVALID_REGION_CODE') {
+  toast(res.message);  // 백엔드 message가 케이스별로 구체적임
+  setSelectedSigungu('');  // 시군구 초기화
+  // 시도 변경 시 시군구 자동 초기화 핸들러도 점검 권장
+}
+```
 
 ### 6-3. VALIDATION_FAILED 폼 필드 매핑
 

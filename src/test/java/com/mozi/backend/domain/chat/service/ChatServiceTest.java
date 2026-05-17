@@ -11,7 +11,11 @@ import com.mozi.backend.domain.chat.client.dto.ChatbotResponse;
 import com.mozi.backend.domain.chat.dto.ChatRequest;
 import com.mozi.backend.domain.chat.dto.ChatResponse;
 import com.mozi.backend.domain.chat.exception.ChatbotTimeoutException;
+import com.mozi.backend.domain.region.entity.Region;
+import com.mozi.backend.domain.region.repository.RegionRepository;
 import com.mozi.backend.domain.user.entity.Gender;
+import com.mozi.backend.domain.user.entity.HouseholdType;
+import com.mozi.backend.domain.user.entity.IncomeType;
 import com.mozi.backend.domain.user.entity.User;
 import com.mozi.backend.domain.user.entity.UserProfile;
 import com.mozi.backend.domain.user.repository.UserProfileRepository;
@@ -27,7 +31,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -52,9 +58,16 @@ class ChatServiceTest {
 
     @Mock private ChatbotClient chatbotClient;
     @Mock private UserProfileRepository userProfileRepository;
+    @Mock private RegionRepository regionRepository;
     @Mock private WelfareCommonRepository welfareRepository;
     @Mock private WelfareCategoryRepository welfareCategoryRepository;
     @Mock private BookmarkRepository bookmarkRepository;
+
+    /** 만 나이 계산을 결정적으로 만들기 위해 고정 Clock (2026-05-17 KST) 사용. */
+    @org.mockito.Spy
+    private Clock clock = Clock.fixed(
+            LocalDate.of(2026, 5, 17).atStartOfDay(ZoneId.of("Asia/Seoul")).toInstant(),
+            ZoneId.of("Asia/Seoul"));
 
     @InjectMocks
     private ChatService chatService;
@@ -94,18 +107,23 @@ class ChatServiceTest {
     }
 
     /**
-     * UserProfile 있음 → 12 필드 매핑된 context가 챗봇에 전달됨.
+     * UserProfile 있음 → Step 7 본격 매핑: 행정구역 한글 라벨 + 만 나이 + enum 라벨.
+     *
+     * Clock 고정(2026-05-17) + birthDate 1948-03-01 → 만 78세.
+     * REGION 마스터에서 "11680" lookup → 서울특별시/강남구 라벨로 변환.
      */
     @Test
-    void chat_프로필있음_12필드_매핑() {
+    void chat_프로필있음_Step7_본격매핑() {
         User user = User.of("ok@mozi.test", "$2a$10$h");
         ReflectionTestUtils.setField(user, "id", 1L);
         UserProfile profile = UserProfile.fullFor(user,
                 LocalDate.of(1948, 3, 1), Gender.F,
-                "서울특별시", "강남구",
-                "기초연금수급자", "독거",
-                true, false, false, false, false, false);
+                "11", "11680",
+                IncomeType.BASIC_PENSION, HouseholdType.LIVING_ALONE,
+                false, false, false, false);
+        Region region = Region.of("11", "서울특별시", "11680", "강남구");
         when(userProfileRepository.findByUser_Id(1L)).thenReturn(Optional.of(profile));
+        when(regionRepository.findBySigunguCode("11680")).thenReturn(Optional.of(region));
         when(chatbotClient.send(any(ChatbotRequest.class)))
                 .thenReturn(new ChatbotResponse("ok", "c1", List.of()));
 
@@ -117,8 +135,78 @@ class ChatServiceTest {
         ChatbotRequest sent = captor.getValue();
         assertThat(sent.user().userId()).isEqualTo(1L);
         assertThat(sent.user().profile()).isNotNull();
-        assertThat(sent.user().profile().sido()).isEqualTo("서울특별시");
-        assertThat(sent.user().profile().isLivingAlone()).isTrue();
+        // 행정구역은 한글 라벨로 변환되어 전송
+        assertThat(sent.user().profile().sidoName()).isEqualTo("서울특별시");
+        assertThat(sent.user().profile().sigunguName()).isEqualTo("강남구");
+        // birthDate → 만 나이 정수 (Clock 2026-05-17 기준, 1948-03-01 → 78세)
+        assertThat(sent.user().profile().age()).isEqualTo(78);
+        // enum은 한글 라벨로 변환
+        assertThat(sent.user().profile().incomeType()).isEqualTo("기초연금수급자");
+        assertThat(sent.user().profile().householdType()).isEqualTo("혼자 살아요 (독거)");
+        // boolean 4종
+        assertThat(sent.user().profile().isDisabled()).isFalse();
+        assertThat(sent.user().profile().isVeteran()).isFalse();
+    }
+
+    /**
+     * Step 9: 시도만 선택(sigunguCode=null) → findFirstBySidoCode 경로 검증.
+     *
+     * sigunguCode가 null이면 ChatService.resolveSidoName이 findBySigunguCode 대신
+     * findFirstBySidoCode를 호출. sidoName만 추출되고 sigunguName=null로 전송.
+     */
+    @Test
+    void chat_프로필_시도만선택_sidoName만추출() {
+        User user = User.of("ok@mozi.test", "$2a$10$h");
+        ReflectionTestUtils.setField(user, "id", 1L);
+        UserProfile profile = UserProfile.fullFor(user,
+                LocalDate.of(1950, 1, 1), Gender.F,
+                "11", null,
+                null, null,
+                false, false, false, false);
+        Region region = Region.of("11", "서울특별시", null, null);
+        when(userProfileRepository.findByUser_Id(1L)).thenReturn(Optional.of(profile));
+        when(regionRepository.findFirstBySidoCode("11")).thenReturn(Optional.of(region));
+        when(chatbotClient.send(any(ChatbotRequest.class)))
+                .thenReturn(new ChatbotResponse("ok", "c1", List.of()));
+
+        chatService.chat(1L, new ChatRequest("hello", "c1"));
+
+        ArgumentCaptor<ChatbotRequest> captor = ArgumentCaptor.forClass(ChatbotRequest.class);
+        org.mockito.Mockito.verify(chatbotClient).send(captor.capture());
+
+        ChatbotRequest sent = captor.getValue();
+        assertThat(sent.user().profile().sidoName()).isEqualTo("서울특별시");
+        assertThat(sent.user().profile().sigunguName()).isNull();
+        // sigunguCode 있는 경로(findBySigunguCode)는 호출 안 됨
+        org.mockito.Mockito.verify(regionRepository, org.mockito.Mockito.never()).findBySigunguCode(any());
+    }
+
+    /**
+     * birthDate가 null이면 age도 null (Clock 호출 없이 그래스풀 처리).
+     */
+    @Test
+    void chat_프로필있음_birthDate_null_age_null() {
+        User user = User.of("ok@mozi.test", "$2a$10$h");
+        ReflectionTestUtils.setField(user, "id", 1L);
+        UserProfile profile = UserProfile.fullFor(user,
+                null, Gender.NONE,
+                null, null,
+                null, null,
+                false, false, false, false);
+        when(userProfileRepository.findByUser_Id(1L)).thenReturn(Optional.of(profile));
+        when(chatbotClient.send(any(ChatbotRequest.class)))
+                .thenReturn(new ChatbotResponse("ok", "c1", List.of()));
+
+        chatService.chat(1L, new ChatRequest("hello", "c1"));
+
+        ArgumentCaptor<ChatbotRequest> captor = ArgumentCaptor.forClass(ChatbotRequest.class);
+        org.mockito.Mockito.verify(chatbotClient).send(captor.capture());
+
+        ChatbotRequest sent = captor.getValue();
+        assertThat(sent.user().profile()).isNotNull();
+        assertThat(sent.user().profile().age()).isNull();
+        assertThat(sent.user().profile().sidoName()).isNull();
+        assertThat(sent.user().profile().sigunguName()).isNull();
     }
 
     /**

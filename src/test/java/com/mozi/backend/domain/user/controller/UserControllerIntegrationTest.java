@@ -79,14 +79,17 @@ class UserControllerIntegrationTest {
 
     /**
      * PUT 프로필 부분 → 200 + 지정 필드만 변경 + lazy creation.
+     *
+     * Step 3·4 재설계: 행정구역 필드는 REGION 시드 적재(Step 8) 전이라 사용 X.
+     * 대신 gender + boolean 필드로 부분 갱신 동작 검증.
      */
     @Test
     void putProfile_부분필드만_lazyCreation_지정필드만변경() throws Exception {
         String accessToken = signupAndGetAccess();
 
-        // sido만 보냄
+        // gender만 보냄
         String body = """
-                {"sido": "서울특별시"}
+                {"gender": "F"}
                 """;
         mockMvc.perform(put("/api/users/me/profile")
                         .header("Authorization", "Bearer " + accessToken)
@@ -94,13 +97,17 @@ class UserControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("프로필이 저장되었어요."))
                 .andExpect(jsonPath("$.data.isCompleted").value(true))
-                .andExpect(jsonPath("$.data.sido").value("서울특별시"))
-                .andExpect(jsonPath("$.data.sigungu").doesNotExist())   // null → 응답에서 제외
-                .andExpect(jsonPath("$.data.isLivingAlone").value(false));   // boolean primitive 기본값
+                .andExpect(jsonPath("$.data.gender").value("F"))
+                .andExpect(jsonPath("$.data.birthDate").doesNotExist())     // null → 응답에서 제외
+                .andExpect(jsonPath("$.data.isDisabled").value(false));   // boolean primitive 기본값
     }
 
     /**
      * PUT 프로필 전체 → GET 시 모든 필드 보임 + isCompleted=true.
+     *
+     * Step 3·4 재설계: incomeType/householdType은 enum name으로 전송.
+     * 행정구역(sidoCode/sigunguCode)은 REGION 시드 적재 전이라 본 테스트에서 제외 —
+     * REGION 검증 통합 테스트는 Step 8·9에서 보강 예정.
      */
     @Test
     void putProfile_전체필드_GET시_isCompletedTrue() throws Exception {
@@ -110,11 +117,8 @@ class UserControllerIntegrationTest {
                 {
                   "birthDate": "1948-03-01",
                   "gender": "F",
-                  "sido": "서울특별시",
-                  "sigungu": "강남구",
-                  "incomeType": "기초연금수급자",
-                  "householdType": "독거",
-                  "isLivingAlone": true,
+                  "incomeType": "BASIC_PENSION",
+                  "householdType": "LIVING_ALONE",
                   "isDisabled": false,
                   "isVeteran": false
                 }
@@ -129,7 +133,8 @@ class UserControllerIntegrationTest {
                 .andExpect(jsonPath("$.data.isCompleted").value(true))
                 .andExpect(jsonPath("$.data.birthDate").value("1948-03-01"))
                 .andExpect(jsonPath("$.data.gender").value("F"))
-                .andExpect(jsonPath("$.data.isLivingAlone").value(true));
+                .andExpect(jsonPath("$.data.incomeType").value("BASIC_PENSION"))
+                .andExpect(jsonPath("$.data.householdType").value("LIVING_ALONE"));
     }
 
     /**
@@ -142,11 +147,11 @@ class UserControllerIntegrationTest {
     void putProfile_명시적null_무변경() throws Exception {
         String accessToken = signupAndGetAccess();
 
-        // 1) 먼저 sido + gender 채우기
+        // 1) 먼저 gender + householdType 채우기
         mockMvc.perform(put("/api/users/me/profile")
                         .header("Authorization", "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"sido\":\"서울특별시\",\"gender\":\"F\"}"))
+                        .content("{\"gender\":\"F\",\"householdType\":\"LIVING_ALONE\"}"))
                 .andExpect(status().isOk());
 
         // 2) gender만 null로 보내도 무변경 — 옵션 C 정책상 클리어 동작은 미지원
@@ -155,8 +160,8 @@ class UserControllerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"gender\":null}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.sido").value("서울특별시"))      // 무변경
-                .andExpect(jsonPath("$.data.gender").value("F"));             // 무변경 (null이지만 클리어 X)
+                .andExpect(jsonPath("$.data.householdType").value("LIVING_ALONE"))   // 무변경
+                .andExpect(jsonPath("$.data.gender").value("F"));                     // 무변경 (null이지만 클리어 X)
     }
 
     /**
@@ -242,10 +247,10 @@ class UserControllerIntegrationTest {
     @Test
     void withdraw_정상_cascade_삭제검증() throws Exception {
         String accessToken = signupAndGetAccess();
-        // 프로필 미리 생성 (cascade 검증용)
+        // 프로필 미리 생성 (cascade 검증용) — 행정구역 대신 gender 입력 (REGION 시드 비어 있음)
         mockMvc.perform(put("/api/users/me/profile")
                         .header("Authorization", "Bearer " + accessToken)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"sido\":\"서울특별시\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"gender\":\"F\"}"))
                 .andExpect(status().isOk());
         Long userId = userRepository.findByEmail(TEST_EMAIL).orElseThrow().getId();
         assertThat(userProfileRepository.findByUser_Id(userId)).isPresent();
@@ -285,6 +290,78 @@ class UserControllerIntegrationTest {
         mockMvc.perform(get("/api/users/me/profile"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+    }
+
+    /**
+     * Step 5: REGION 마스터에 없는 sidoCode 입력 → 400 INVALID_REGION_CODE.
+     *
+     * 본 테스트는 REGION 시드 적재(Step 8) 전 상태를 전제로 동작 — 시드가 적재되어도
+     * "99"는 행정표준코드 범위 밖이라 동일 검증 결과를 유지한다.
+     */
+    @Test
+    void putProfile_미존재sidoCode_400_INVALID_REGION_CODE() throws Exception {
+        String accessToken = signupAndGetAccess();
+
+        mockMvc.perform(put("/api/users/me/profile")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sidoCode\":\"99\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value("ERROR"))
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REGION_CODE"));
+    }
+
+    /**
+     * Step 5: sidoCode 없이 sigunguCode만 입력 → 400 INVALID_REGION_CODE.
+     */
+    @Test
+    void putProfile_sigunguCode단독입력_400_INVALID_REGION_CODE() throws Exception {
+        String accessToken = signupAndGetAccess();
+
+        mockMvc.perform(put("/api/users/me/profile")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sigunguCode\":\"11680\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REGION_CODE"));
+    }
+
+    /**
+     * Step 9: 유효한 sidoCode + sigunguCode 미입력 → 200 (시도만 선택 케이스).
+     *
+     * REGION 시드 적재 후 "11"(서울특별시)이 REGION에 존재 → 검증 통과 + 정상 갱신.
+     */
+    @Test
+    void putProfile_유효한sidoCode_시군구미입력_200() throws Exception {
+        String accessToken = signupAndGetAccess();
+
+        mockMvc.perform(put("/api/users/me/profile")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sidoCode\":\"11\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.sidoCode").value("11"))
+                .andExpect(jsonPath("$.data.sigunguCode").doesNotExist());
+    }
+
+    /**
+     * Step 9: 유효한 sidoCode + sigunguCode 조합 → 200 + 응답에 두 코드 반영.
+     *
+     * REGION 시드에 ("11","11680") 행이 있어 시도-시군구 일관성 검증 통과.
+     */
+    @Test
+    void putProfile_유효한시도시군구조합_200() throws Exception {
+        String accessToken = signupAndGetAccess();
+
+        mockMvc.perform(put("/api/users/me/profile")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sidoCode\":\"11\",\"sigunguCode\":\"11680\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.sidoCode").value("11"))
+                .andExpect(jsonPath("$.data.sigunguCode").value("11680"));
     }
 
     /**

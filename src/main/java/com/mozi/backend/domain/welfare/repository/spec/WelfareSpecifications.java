@@ -66,7 +66,7 @@ public final class WelfareSpecifications {
      * 카테고리 코드 IN 필터 (단일 또는 여러).
      *
      * 서브쿼리로 WelfareCategory 테이블을 조회해 (해당 코드들에 매핑된 welfare_id) IN 절을 생성한다.
-     * applyMyProfile에서 추출한 STATUS 코드들과 query param category(단일)를 합쳐 한 번의 IN으로 처리.
+     * Step 6 이후엔 사용자가 명시한 query param category(단일)만 입력으로 들어온다 (프로필 자동 매핑 제거).
      *
      * @param codes null/empty면 무시
      * @return 카테고리 매칭 spec (welfare.id IN 서브쿼리)

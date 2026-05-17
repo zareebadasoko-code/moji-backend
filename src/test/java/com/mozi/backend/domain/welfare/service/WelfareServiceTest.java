@@ -5,11 +5,7 @@ import com.mozi.backend.domain.category.entity.Category;
 import com.mozi.backend.domain.category.entity.CategoryType;
 import com.mozi.backend.domain.category.entity.WelfareCategory;
 import com.mozi.backend.domain.category.repository.WelfareCategoryRepository;
-import com.mozi.backend.domain.user.entity.Gender;
 import com.mozi.backend.domain.user.entity.Role;
-import com.mozi.backend.domain.user.entity.User;
-import com.mozi.backend.domain.user.entity.UserProfile;
-import com.mozi.backend.domain.user.repository.UserProfileRepository;
 import com.mozi.backend.domain.welfare.dto.WelfareDetailDto;
 import com.mozi.backend.domain.welfare.dto.WelfareSearchCondition;
 import com.mozi.backend.domain.welfare.dto.WelfareSummaryDto;
@@ -42,7 +38,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -52,13 +47,17 @@ import static org.mockito.Mockito.when;
 /**
  * WelfareService 단위 테스트.
  *
+ * Step 6 재설계 반영 (USER_PROFILE_REDESIGN §5 Step 6):
+ * applyMyProfile + UserProfile 의존성이 모두 제거되었다. 이전에 있던 3개 케이스
+ * (로그인_applyMyProfileTrue / 로그인_applyMyProfileFalse / 로그인_프로필미존재)는
+ * 더 이상 의미가 없어 삭제되었고, 로그인 시 북마크 lookup이 호출되는 시나리오만
+ * `search_로그인_북마크lookup_호출`로 단순화해 유지.
+ *
  * 검증 대상:
- *  - 비로그인(principal=null) 시 applyMyProfile 무시 + isBookmarked 모두 false
- *  - 로그인 + 프로필 존재 + applyMyProfile=true 시 STATUS 코드들이 spec에 포함되는지
- *  - 로그인 + applyMyProfile=false 시 본인 조건 무시
- *  - 로그인 + 프로필 미존재 시 STATUS 매핑 없이 query params만
+ *  - 비로그인(principal=null) 시 isBookmarked 모두 false + 북마크 lookup 호출 X
+ *  - 로그인 시 북마크 lookup 호출 + 결과에 isBookmarked 반영
  *  - size 클램프 (음수/0/초과)
- *  - 상세 조회: 4 자식 분기, isBookmarked 매핑, 404
+ *  - 상세 조회: 4 자식 분기, isBookmarked 매핑, 404, categories 매핑
  */
 @ExtendWith(MockitoExtension.class)
 class WelfareServiceTest {
@@ -66,13 +65,12 @@ class WelfareServiceTest {
     @Mock private WelfareCommonRepository welfareRepository;
     @Mock private WelfareCategoryRepository welfareCategoryRepository;
     @Mock private BookmarkRepository bookmarkRepository;
-    @Mock private UserProfileRepository userProfileRepository;
 
     @InjectMocks
     private WelfareService welfareService;
 
     /**
-     * 비로그인 검색: applyMyProfile 무시 + isBookmarked 전부 false + 북마크 lookup 호출 X.
+     * 비로그인 검색: isBookmarked 전부 false + 북마크 lookup 호출 X.
      */
     @Test
     void search_비로그인_isBookmarked전부false_북마크lookup호출X() {
@@ -81,86 +79,35 @@ class WelfareServiceTest {
         when(welfareRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
         when(welfareCategoryRepository.findByWelfareCommon_IdIn(anyCollection())).thenReturn(List.of());
 
-        WelfareSearchCondition cond = new WelfareSearchCondition(null, null, null, null, true, 0, 10);
+        WelfareSearchCondition cond = new WelfareSearchCondition(null, null, null, null, 0, 10);
         PageResponse<WelfareSummaryDto> res = welfareService.search(cond, null);
 
         assertThat(res.items()).hasSize(1);
         assertThat(res.items().get(0).isBookmarked()).isFalse();
         // 비로그인이므로 북마크 lookup 호출 X
         verify(bookmarkRepository, never()).findWelfareIdsByUser_IdAndWelfareCommon_IdIn(anyLong(), anyCollection());
-        // 비로그인이므로 프로필 조회도 호출 X
-        verify(userProfileRepository, never()).findByUser_Id(anyLong());
     }
 
     /**
-     * 로그인 + 프로필 존재 + applyMyProfile=true: 프로필 STATUS 코드가 spec 조립에 사용 + 북마크 lookup 호출.
+     * 로그인 검색: 북마크 lookup 한 번 호출 + 결과에 isBookmarked 반영.
      */
     @Test
-    void search_로그인_applyMyProfileTrue_프로필STATUS코드추출_북마크lookup() {
-        User user = User.of("ok@mozi.test", "$2a$10$h");
-        ReflectionTestUtils.setField(user, "id", 1L);
-        UserProfile profile = UserProfile.fullFor(user, null, Gender.M, null, null, null, null,
-                true, false, false, false);   // isDisabled=true → STS003 매핑 (Step 3: boolean 4종)
+    void search_로그인_북마크lookup_호출() {
         WelfareLocal w = WelfareLocal.builder().id("WLF98001").title("t").regionName("서울").build();
         Page<WelfareCommon> page = new PageImpl<>(List.of(w));
 
-        when(userProfileRepository.findByUser_Id(1L)).thenReturn(Optional.of(profile));
         when(welfareRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
         when(welfareCategoryRepository.findByWelfareCommon_IdIn(anyCollection())).thenReturn(List.of());
         when(bookmarkRepository.findWelfareIdsByUser_IdAndWelfareCommon_IdIn(eq(1L), anyCollection()))
                 .thenReturn(List.of("WLF98001"));
 
         AuthenticatedUser principal = new AuthenticatedUser(1L, Role.USER);
-        WelfareSearchCondition cond = new WelfareSearchCondition(null, null, null, null, true, 0, 10);
+        WelfareSearchCondition cond = new WelfareSearchCondition(null, null, null, null, 0, 10);
         PageResponse<WelfareSummaryDto> res = welfareService.search(cond, principal);
 
         assertThat(res.items()).hasSize(1);
         assertThat(res.items().get(0).isBookmarked()).isTrue();
-        verify(userProfileRepository, times(1)).findByUser_Id(1L);
         verify(bookmarkRepository, times(1)).findWelfareIdsByUser_IdAndWelfareCommon_IdIn(eq(1L), anyCollection());
-    }
-
-    /**
-     * 로그인 + applyMyProfile=false: 본인 조건 무시 (UserProfile 조회 호출 X).
-     */
-    @Test
-    void search_로그인_applyMyProfileFalse_프로필조회호출X() {
-        WelfareCentral w = WelfareCentral.builder().id("WLF1").title("t").build();
-        Page<WelfareCommon> page = new PageImpl<>(List.of(w));
-        when(welfareRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
-        when(welfareCategoryRepository.findByWelfareCommon_IdIn(anyCollection())).thenReturn(List.of());
-        when(bookmarkRepository.findWelfareIdsByUser_IdAndWelfareCommon_IdIn(anyLong(), anyCollection()))
-                .thenReturn(List.of());
-
-        AuthenticatedUser principal = new AuthenticatedUser(1L, Role.USER);
-        WelfareSearchCondition cond = new WelfareSearchCondition(null, null, null, null, false, 0, 10);
-        welfareService.search(cond, principal);
-
-        verify(userProfileRepository, never()).findByUser_Id(anyLong());
-        // isBookmarked는 여전히 로그인 사용자라서 lookup 호출됨
-        verify(bookmarkRepository, times(1)).findWelfareIdsByUser_IdAndWelfareCommon_IdIn(anyLong(), anyCollection());
-    }
-
-    /**
-     * 로그인 + 프로필 미존재: STATUS 매핑 없이 query params만 적용.
-     */
-    @Test
-    void search_로그인_프로필미존재_STATUS매핑X() {
-        WelfareCentral w = WelfareCentral.builder().id("WLF1").title("t").build();
-        Page<WelfareCommon> page = new PageImpl<>(List.of(w));
-        when(userProfileRepository.findByUser_Id(1L)).thenReturn(Optional.empty());
-        when(welfareRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
-        when(welfareCategoryRepository.findByWelfareCommon_IdIn(anyCollection())).thenReturn(List.of());
-        when(bookmarkRepository.findWelfareIdsByUser_IdAndWelfareCommon_IdIn(anyLong(), anyCollection()))
-                .thenReturn(List.of());
-
-        AuthenticatedUser principal = new AuthenticatedUser(1L, Role.USER);
-        WelfareSearchCondition cond = new WelfareSearchCondition(null, null, null, null, true, 0, 10);
-        welfareService.search(cond, principal);
-
-        verify(userProfileRepository, times(1)).findByUser_Id(1L);
-        // 매핑할 STATUS가 없으므로 spec에는 byCategoryCodes(empty) 포함 — 결과는 정상 반환
-        assertThat(welfareService.search(cond, principal).items()).hasSize(1);
     }
 
     /**
@@ -171,7 +118,7 @@ class WelfareServiceTest {
         Page<WelfareCommon> page = new PageImpl<>(List.of());
         when(welfareRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
 
-        WelfareSearchCondition cond = new WelfareSearchCondition(null, null, null, null, true, 0, 999);
+        WelfareSearchCondition cond = new WelfareSearchCondition(null, null, null, null, 0, 999);
         welfareService.search(cond, null);
 
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
@@ -187,7 +134,7 @@ class WelfareServiceTest {
         Page<WelfareCommon> page = new PageImpl<>(List.of());
         when(welfareRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
 
-        WelfareSearchCondition cond = new WelfareSearchCondition(null, null, null, null, true, 0, 0);
+        WelfareSearchCondition cond = new WelfareSearchCondition(null, null, null, null, 0, 0);
         welfareService.search(cond, null);
 
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
@@ -280,4 +227,5 @@ class WelfareServiceTest {
     }
 }
 // 이 테스트의 역할: WelfareService의 모든 분기를 외부 의존성 없이 결정적으로 검증.
-// applyMyProfile 분기·size 클램프·instanceof 자식 분기·N+1 회피 호출 패턴 모두 커버.
+// Step 6 정리 — applyMyProfile + 프로필 STATUS 매핑 관련 3건 삭제, 로그인 북마크 lookup 케이스만 단순화 유지.
+// size 클램프·instanceof 자식 분기·N+1 회피 호출 패턴 모두 커버.

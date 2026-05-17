@@ -293,6 +293,40 @@ class UserControllerIntegrationTest {
     }
 
     /**
+     * Step 5: REGION 마스터에 없는 sidoCode 입력 → 400 INVALID_REGION_CODE.
+     *
+     * 본 테스트는 REGION 시드 적재(Step 8) 전 상태를 전제로 동작 — 시드가 적재되어도
+     * "99"는 행정표준코드 범위 밖이라 동일 검증 결과를 유지한다.
+     */
+    @Test
+    void putProfile_미존재sidoCode_400_INVALID_REGION_CODE() throws Exception {
+        String accessToken = signupAndGetAccess();
+
+        mockMvc.perform(put("/api/users/me/profile")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sidoCode\":\"99\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value("ERROR"))
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REGION_CODE"));
+    }
+
+    /**
+     * Step 5: sidoCode 없이 sigunguCode만 입력 → 400 INVALID_REGION_CODE.
+     */
+    @Test
+    void putProfile_sigunguCode단독입력_400_INVALID_REGION_CODE() throws Exception {
+        String accessToken = signupAndGetAccess();
+
+        mockMvc.perform(put("/api/users/me/profile")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sigunguCode\":\"11680\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REGION_CODE"));
+    }
+
+    /**
      * signup 후 응답에서 accessToken 추출.
      */
     private String signupAndGetAccess() throws Exception {

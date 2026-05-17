@@ -1,5 +1,6 @@
 package com.mozi.backend.domain.user.service;
 
+import com.mozi.backend.domain.region.exception.InvalidRegionException;
 import com.mozi.backend.domain.region.repository.RegionRepository;
 import com.mozi.backend.domain.user.dto.UserProfileResponse;
 import com.mozi.backend.domain.user.dto.UserProfileUpdateRequest;
@@ -207,6 +208,75 @@ class UserProfileServiceTest {
 
         assertThatThrownBy(() -> userProfileService.updateMyProfile(99L, req))
                 .isInstanceOf(UserNotFoundException.class);
+    }
+
+    // ─── Step 5: REGION 검증 경로 단위 테스트 ───────────────────────────────
+
+    /**
+     * sigunguCode만 단독 입력 (sidoCode 없음) → InvalidRegionException.
+     * 시도 컨텍스트 없이 시군구만 보낼 수 없다는 정책 검증.
+     */
+    @Test
+    void updateMyProfile_sigunguCode단독입력_InvalidRegion() {
+        UserProfileUpdateRequest req = new UserProfileUpdateRequest(
+                null, null, null, "11680", null, null, null, null, null, null);
+
+        assertThatThrownBy(() -> userProfileService.updateMyProfile(1L, req))
+                .isInstanceOf(InvalidRegionException.class);
+    }
+
+    /**
+     * REGION 마스터에 없는 sidoCode 입력 → InvalidRegionException.
+     */
+    @Test
+    void updateMyProfile_미존재sidoCode_InvalidRegion() {
+        when(regionRepository.existsBySidoCode("99")).thenReturn(false);
+
+        UserProfileUpdateRequest req = new UserProfileUpdateRequest(
+                null, null, "99", null, null, null, null, null, null, null);
+
+        assertThatThrownBy(() -> userProfileService.updateMyProfile(1L, req))
+                .isInstanceOf(InvalidRegionException.class);
+    }
+
+    /**
+     * sidoCode는 유효하지만 sigunguCode가 해당 시도 산하가 아님 → InvalidRegionException.
+     * 예: 서울("11") + 파주시("41480") 조합 거부.
+     */
+    @Test
+    void updateMyProfile_시도시군구불일치_InvalidRegion() {
+        when(regionRepository.existsBySidoCode("11")).thenReturn(true);
+        when(regionRepository.existsBySidoCodeAndSigunguCode("11", "41480")).thenReturn(false);
+
+        UserProfileUpdateRequest req = new UserProfileUpdateRequest(
+                null, null, "11", "41480", null, null, null, null, null, null);
+
+        assertThatThrownBy(() -> userProfileService.updateMyProfile(1L, req))
+                .isInstanceOf(InvalidRegionException.class);
+    }
+
+    /**
+     * 유효한 sidoCode + sigunguCode 미입력 → 검증 통과 → 정상 갱신.
+     * "시도만 선택" 케이스가 허용되는지 확인.
+     */
+    @Test
+    void updateMyProfile_유효한sidoCode_시군구미입력_통과() {
+        User user = User.of("ok@mozi.test", "$2a$10$h");
+        ReflectionTestUtils.setField(user, "id", 1L);
+        UserProfile existing = UserProfile.fullFor(user,
+                null, null, null, null, null, null,
+                false, false, false, false);
+        when(regionRepository.existsBySidoCode("11")).thenReturn(true);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userProfileRepository.findByUser_Id(1L)).thenReturn(Optional.of(existing));
+
+        UserProfileUpdateRequest req = new UserProfileUpdateRequest(
+                null, null, "11", null, null, null, null, null, null, null);
+
+        UserProfileResponse res = userProfileService.updateMyProfile(1L, req);
+
+        assertThat(res.sidoCode()).isEqualTo("11");
+        assertThat(res.sigunguCode()).isNull();
     }
 }
 // 이 테스트의 역할: UserProfileService의 모든 분기를 결정적으로 검증.

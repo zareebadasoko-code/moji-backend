@@ -12,6 +12,8 @@ import com.mozi.backend.domain.chat.dto.ChatRequest;
 import com.mozi.backend.domain.chat.dto.ChatResponse;
 import com.mozi.backend.domain.chat.exception.ChatbotTimeoutException;
 import com.mozi.backend.domain.user.entity.Gender;
+import com.mozi.backend.domain.user.entity.HouseholdType;
+import com.mozi.backend.domain.user.entity.IncomeType;
 import com.mozi.backend.domain.user.entity.User;
 import com.mozi.backend.domain.user.entity.UserProfile;
 import com.mozi.backend.domain.user.repository.UserProfileRepository;
@@ -94,17 +96,17 @@ class ChatServiceTest {
     }
 
     /**
-     * UserProfile 있음 → 12 필드 매핑된 context가 챗봇에 전달됨.
+     * UserProfile 있음 → 신규 스키마 8 필드 매핑된 context가 챗봇에 전달됨.
      */
     @Test
-    void chat_프로필있음_12필드_매핑() {
+    void chat_프로필있음_8필드_매핑() {
         User user = User.of("ok@mozi.test", "$2a$10$h");
         ReflectionTestUtils.setField(user, "id", 1L);
         UserProfile profile = UserProfile.fullFor(user,
                 LocalDate.of(1948, 3, 1), Gender.F,
-                "서울특별시", "강남구",
-                "기초연금수급자", "독거",
-                true, false, false, false, false, false);
+                "11", "11680",
+                IncomeType.BASIC_PENSION, HouseholdType.LIVING_ALONE,
+                false, false, false, false);
         when(userProfileRepository.findByUser_Id(1L)).thenReturn(Optional.of(profile));
         when(chatbotClient.send(any(ChatbotRequest.class)))
                 .thenReturn(new ChatbotResponse("ok", "c1", List.of()));
@@ -117,8 +119,11 @@ class ChatServiceTest {
         ChatbotRequest sent = captor.getValue();
         assertThat(sent.user().userId()).isEqualTo(1L);
         assertThat(sent.user().profile()).isNotNull();
-        assertThat(sent.user().profile().sido()).isEqualTo("서울특별시");
-        assertThat(sent.user().profile().isLivingAlone()).isTrue();
+        assertThat(sent.user().profile().sidoCode()).isEqualTo("11");
+        assertThat(sent.user().profile().sigunguCode()).isEqualTo("11680");
+        // enum은 한글 라벨로 변환되어 전송
+        assertThat(sent.user().profile().incomeType()).isEqualTo("기초연금수급자");
+        assertThat(sent.user().profile().householdType()).isEqualTo("혼자 살아요 (독거)");
     }
 
     /**

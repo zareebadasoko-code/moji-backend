@@ -100,7 +100,7 @@ class WelfareServiceTest {
         User user = User.of("ok@mozi.test", "$2a$10$h");
         ReflectionTestUtils.setField(user, "id", 1L);
         UserProfile profile = UserProfile.fullFor(user, null, Gender.M, null, null, null, null,
-                false, true, false, false, false, false);   // isDisabled=true → STS003 매핑
+                true, false, false, false);   // isDisabled=true → STS003 매핑 (Step 3: boolean 4종)
         WelfareLocal w = WelfareLocal.builder().id("WLF98001").title("t").regionName("서울").build();
         Page<WelfareCommon> page = new PageImpl<>(List.of(w));
 

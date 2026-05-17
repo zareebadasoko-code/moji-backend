@@ -163,17 +163,18 @@ public class WelfareService {
     }
 
     /**
-     * UserProfile의 boolean 5종을 STATUS 카테고리 코드로 매핑.
+     * UserProfile의 boolean 4종을 STATUS 카테고리 코드로 매핑.
      *
      * - isVeteran → STS001 (보훈대상자)
      * - isDisabled → STS003 (장애인)
-     * - isSingleParentGrandparent → STS004 (한부모·조손)
      * - isMultiChild → STS005 (다자녀)
      * - isMulticulturalNorthDefector → STS006 (다문화·탈북민)
      *
-     * STS002(저소득)와 STS007(퇴직자)은 명시 매핑 X — UserProfile에 직접 매핑되는
-     * boolean 필드가 없어 incomeType 기반 추론이 필요하나 부정확한 결과 위험으로 미적용.
-     * 사용자가 query param `category=STS002` 명시 호출 시에만 적용된다.
+     * Step 3 재설계로 isSingleParentGrandparent 필드가 제거되어 STS004(한부모·조손)
+     * 자동 매핑은 사라졌다. STS002(저소득)/STS004/STS007은 사용자가 query param
+     * `category=STS00X` 명시 호출 시에만 적용된다.
+     *
+     * 본 메서드 전체는 Step 6에서 applyMyProfile 정책과 함께 제거 예정.
      *
      * @param profile 영속화된 UserProfile (null 아님)
      * @return 해당 사용자에게 적용 가능한 STATUS 코드들 (어느 boolean도 true 아니면 빈 리스트)
@@ -182,7 +183,6 @@ public class WelfareService {
         List<String> codes = new ArrayList<>();
         if (profile.isVeteran()) codes.add("STS001");
         if (profile.isDisabled()) codes.add("STS003");
-        if (profile.isSingleParentGrandparent()) codes.add("STS004");
         if (profile.isMultiChild()) codes.add("STS005");
         if (profile.isMulticulturalNorthDefector()) codes.add("STS006");
         return codes;

@@ -1,9 +1,12 @@
 package com.mozi.backend.global.exception;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.mozi.backend.global.common.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -95,6 +98,34 @@ public class GlobalExceptionHandler {
         Map<String, String> fields = new HashMap<>();
         fields.put(e.getName(), "허용되지 않는 값이에요.");
         log.warn("Type mismatch on param '{}': value={}", e.getName(), e.getValue());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.validationError("입력값을 확인해주세요.", fields));
+    }
+
+    /**
+     * 요청 본문(JSON)을 읽지 못한 경우 처리.
+     *
+     * 예: PUT /api/users/me/profile 에 {"gender": "FEMALE"}처럼 enum에 없는 값,
+     * 숫자 자리에 문자열, 깨진 JSON. 처리하지 않으면 아래 fallback으로 넘어가 500이 되므로
+     * 400으로 응답한다. 값 타입이 틀린 경우는 어느 필드인지 fields에 담는다.
+     *
+     * @param e 본문 역직렬화 실패 예외
+     * @return ApiResponse.validationError + HTTP 400
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnreadableBody(HttpMessageNotReadableException e) {
+        Map<String, String> fields = new HashMap<>();
+        if (e.getCause() instanceof MismatchedInputException mie) {
+            String field = mie.getPath().stream()
+                    .map(JsonMappingException.Reference::getFieldName)
+                    .filter(name -> name != null)
+                    .reduce((parent, child) -> parent + "." + child)
+                    .orElse(null);
+            if (field != null) {
+                fields.put(field, "허용되지 않는 값이에요.");
+            }
+        }
+        log.warn("Unreadable request body: fields={}", fields);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.validationError("입력값을 확인해주세요.", fields));
     }

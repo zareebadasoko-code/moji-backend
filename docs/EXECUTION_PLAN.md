@@ -22,7 +22,7 @@
   - Bookmark N:M 매핑 테이블 확정 (`User` ↔ `WelfareCommon`)
   - **인덱스 전략** 명시 (`welfare_type`, `region_name`, FK들)
   - **챗봇 대화 이력(ChatLog) 저장 여부 결정** (MVP 권장: 저장 X)
-- [x] **API 엔드포인트 목록 초안** 작성 (`docs/API_SPEC_DRAFT.md`)
+- [x] **API 엔드포인트 목록 초안** 작성 (`docs/archive/API_SPEC_DRAFT.md`)
   - 도메인별 메서드/경로/요청·응답 구조 표 형태
 - [ ] **챗봇 서버 인터페이스 합의** — 챗봇 팀과 Request/Response 스펙 협의 (Phase 5 진입 시 본격 진행)
   - 챗봇 팀이 우리 백엔드의 호출 형태에 맞춰주는 방향으로 협의됨 → 우리가 외부 API 명세를 설계해 제안
@@ -228,7 +228,7 @@
     6. `{ reply, welfares, conversationId }` 통합 응답 반환
   - **conversationId 저장 책임**: MOZI 백엔드는 저장 X (브릿지). 챗봇 서버가 자체 보관.
   - 클라이언트는 `sessionStorage`에 conversationId 보관 (페이지 이동/복귀 시 유지, 창 닫기/로그아웃 시 자동/수동 삭제)
-- [x] **타임아웃 설정** (8초) → `ChatbotTimeoutException` → 504 `CHATBOT_TIMEOUT`
+- [x] **타임아웃 설정** (기본 8초, 운영 배포 시 20초로 조정) → `ChatbotTimeoutException` → 504 `CHATBOT_TIMEOUT`
 - [x] **에러 처리**: 3종 도메인 예외로 분리 — TIMEOUT(504) / UNAVAILABLE(503) / INVALID_RESPONSE(502)
 - [x] **외부 API 명세 문서 작성**: `docs/CHATBOT_API_CONTRACT.md` 신규 — 챗봇 팀이 우리 명세에 맞춰 구현
 - [x] 단위/통합 테스트 — MockChatbotClientTest 5개 + ChatServiceTest 10개 + ChatControllerIntegrationTest 8개
@@ -299,7 +299,7 @@
 | 4. 핵심 비즈니스 | ✅ | 2026-05 | User account 4 + Welfare 2 + Category 1 + Bookmark 3 = 10 엔드포인트 |
 | 5. 챗봇 연동 | ✅ | 2026-05 | Mock 구현 + 외부 API 계약서 완료. 실 챗봇 서버 연동(`RestChatbotClient`)은 챗봇 팀 완성 후 별도 작업 |
 | 6. 문서화/연계 | ✅ | 2026-05 | Springdoc + Swagger UI + CORS(5173/3000) + ERROR_CODES + API_SPEC + FRONTEND_INTEGRATION_GUIDE + README |
-| **USER_PROFILE_REDESIGN** | **✅** | **2026-05-17** | **Step 1~10: REGION 마스터(229행) 신규, UserProfile 스키마 재설계(sidoCode/sigunguCode + Enum + boolean 6→4), applyMyProfile 폐기, 챗봇 페이로드 본격 매핑(라벨/age 변환), INVALID_REGION_CODE 신규, FRONTEND_MIGRATION_NOTES/CHATBOT_MIGRATION_NOTES 작성. 근거: `docs/USER_PROFILE_REDESIGN_PLAN.md`** |
+| **USER_PROFILE_REDESIGN** | **✅** | **2026-05-17** | **Step 1~10: REGION 마스터(229행) 신규, UserProfile 스키마 재설계(sidoCode/sigunguCode + Enum + boolean 6→4), applyMyProfile 폐기, 챗봇 페이로드 본격 매핑(라벨/age 변환), INVALID_REGION_CODE 신규, FRONTEND_MIGRATION_NOTES/CHATBOT_MIGRATION_NOTES 작성. 근거: `docs/archive/USER_PROFILE_REDESIGN_PLAN.md`** |
 | 7. AWS 배포 | ⏳ | - | 백/프론트 완성 후 |
 
 > 상태 표기: ⏳ 대기 / 🚧 진행 중 / ✅ 완료 / ⚠️ 블로킹

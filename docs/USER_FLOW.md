@@ -5,7 +5,7 @@
 이 문서는 비즈니스 요구사항(User Journey)을 설명하기 위한 기획 문서입니다.
 프론트엔드 화면 UI에 종속되지 말고, 이 흐름을 구현하기 위한 **API-First 방식의 RESTful API 아키텍처**를 설계하세요.
 
-> 본 문서의 시퀀스/응답 형태/파라미터는 `docs/API_SPEC_DRAFT.md`와 일치해야 함. 모순 발생 시 API_SPEC_DRAFT.md가 우선.
+> 본 문서의 시퀀스/응답 형태/파라미터는 최종 명세 `docs/API_SPEC.md`를 따른다. (Phase 0 초안은 `docs/archive/API_SPEC_DRAFT.md`에 보관)
 
 ---
 
@@ -163,7 +163,7 @@ sequenceDiagram
 - **챗봇 서버**: 자체 정책으로 conversationId별 컨텍스트 보관 (LLM 메모리용)
 
 **예외 흐름:**
-- 챗봇 서버 timeout (8초 초과) → 504 + `CHATBOT_TIMEOUT` ("지금은 추천이 어려워요. 잠시 후 다시 시도해주세요.")
+- 챗봇 서버 timeout (기본 8초, 운영 20초 초과) → 504 + `CHATBOT_TIMEOUT` ("지금은 추천이 어려워요. 잠시 후 다시 시도해주세요.")
 - 챗봇이 반환한 복지 ID가 DB에 없음 → 해당 ID 누락하고 나머지만 반환 + 서버 로그
 - 비로그인 사용자가 챗봇 사용 시도 → 401 + `UNAUTHORIZED`
 

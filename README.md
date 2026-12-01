@@ -1,7 +1,7 @@
 # MOZI 백엔드
 
 노년층을 위한 AI 대화형 복지 추천 서비스 **MOZI**의 Spring Boot API 서버입니다.
-2026.03 ~ 06, 졸업 프로젝트, 5명 팀
+2026.03 ~ 06, 캡스톤디자인 프로젝트, 5명 팀
 
 복지 정보는 중앙부처와 지자체, 민간 기관, 서울시에 흩어져 있고 찾으려면 키워드와 조건을 알아야 해서 어르신이 쓰기 어렵습니다. MOZI에서는 말로 물으면 챗봇이 나이와 지역에 맞는 복지를 고르고, 백엔드가 지원 대상과 신청 방법을 함께 보여 줍니다.
 
@@ -26,7 +26,7 @@
 - API 16개 (+ 헬스체크), 테이블 12개, 복지 데이터 1,465건 적재 (4개 출처)
 - Java 21, Spring Boot 3.5, Spring Security, JWT, Spring Data JPA, MySQL 8, Springdoc(OpenAPI)
 - 테스트: JUnit 5, Mockito, MockMvc
-- 배포: AWS EC2 (systemd), ALB + ACM, RDS, Amplify. 졸업 시연 후 리소스 정리
+- 배포: AWS EC2 (systemd), ALB + ACM, RDS, Amplify. 캡스톤디자인 시연 후 리소스 정리
 
 ## 시스템 구성
 

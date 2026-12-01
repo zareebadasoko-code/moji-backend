@@ -105,3 +105,7 @@ out/
 
 ### VS Code ###
 .vscode/
+
+# ===== AI 작업 도구 설정 (로컬 전용) =====
+CLAUDE.md
+.claude/

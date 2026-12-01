@@ -53,7 +53,7 @@ MOZI 백엔드
 | 프로토콜 | HTTPS, JSON, 동기 POST |
 | 인증 | API Key (`X-API-Key` 헤더) |
 | 권장 평균 응답 시간 | 3초 이내 |
-| 최대 응답 시간 | 8초 (백엔드 타임아웃) |
+| 최대 응답 시간 | 백엔드 타임아웃 `mozi.chatbot.timeout-seconds` (기본 8초, 운영 20초) |
 | 문자 인코딩 | UTF-8 |
 | Content-Type | `application/json;charset=UTF-8` |
 
@@ -61,7 +61,7 @@ MOZI 백엔드
 > - **단방향**: MOZI 백엔드가 챗봇 서버를 부르기만 하고, 챗봇 서버가 거꾸로 MOZI 백엔드를 부르는 경우는 없음. 챗봇 팀은 "수신만" 하면 됨.
 > - **동기 POST**: 백엔드가 요청을 보내면 챗봇 서버 응답이 올 때까지 대기. WebSocket·스트리밍 X. 일반 REST API처럼 1요청 = 1응답.
 > - **`X-API-Key` 헤더**: HTTP 헤더는 자유롭게 정의 가능하며 관습적으로 커스텀 헤더 앞에 `X-`를 붙임. 챗봇 팀이 발급한 비밀 키를 이 헤더에 담아 호출자가 "허락된 백엔드"임을 증명. 이 키가 없거나 잘못되면 챗봇 서버는 `401`로 거부해야 함.
-> - **8초 타임아웃**: MOZI 백엔드는 8초가 넘으면 응답을 포기하고 사용자에게 "지금은 답변이 어려워요" 안내. LLM 추론이 길어질 수 있어 챗봇 팀과의 합의값.
+> - **타임아웃**: MOZI 백엔드는 설정한 시간이 넘으면 응답을 포기하고 사용자에게 "지금은 답변이 어려워요" 안내. 처음에는 8초로 정했으나 실제 챗봇 응답이 7~11초여서 운영 배포 때 20초로 조정.
 
 ---
 
@@ -87,7 +87,7 @@ X-API-Key: <issued-key>
 > ⚠️ **2026-05-17 Step 7 wire format 변경**: profile 페이로드가 12 필드 → **10 필드**로 축소되었고,
 > `birthDate` 대신 `age`(만 나이 정수), `sido`/`sigungu` 대신 `sidoName`/`sigunguName`(한글 라벨),
 > `incomeType`/`householdType`은 enum 라벨(한글)로 변환되어 전송됩니다.
-> 자세한 변경 내용은 `docs/CHATBOT_MIGRATION_NOTES.md` 참조.
+> 자세한 변경 내용은 `docs/archive/CHATBOT_MIGRATION_NOTES.md` 참조.
 
 ```json
 {
@@ -238,7 +238,7 @@ X-API-Key: <issued-key>
 | 챗봇 서버 상황 | MOZI 백엔드 → 사용자 코드 | HTTP |
 |---|---|---|
 | 챗봇 서버 5xx 응답 또는 연결 실패 | `CHATBOT_UNAVAILABLE` | 503 |
-| 8초 타임아웃 초과 | `CHATBOT_TIMEOUT` | 504 |
+| 타임아웃 초과 (기본 8초, 운영 20초) | `CHATBOT_TIMEOUT` | 504 |
 | 응답 JSON이 명세와 다름 (예: `reply` 필드 없음) | `CHATBOT_INVALID_RESPONSE` | 502 |
 
 > 💡 **"JSON 스키마"란?**
@@ -295,7 +295,7 @@ X-API-Key: <issued-key>
 - [ ] **Rate Limit**: 사용자당 RPS / 전역 RPS — `___________________`
 - [ ] **SLA**: 가용성 % + 점검 시간대 — `___________________`
 - [ ] **로그 정책**: 챗봇 서버는 받은 `conversationId`를 로그에 포함해 end-to-end 추적 가능하게.
-- [ ] **타임아웃 합의**: MOZI 백엔드는 8초로 끊는다. 챗봇 서버는 그 안에 응답 보장? 그 이상 걸리는 메시지는 별도 처리?
+- [x] **타임아웃**: 처음 8초로 시작. 실제 응답 7~11초에 맞춰 운영 20초로 조정.
 
 ---
 
@@ -322,6 +322,6 @@ X-API-Key: <issued-key>
 | 2026-05-15 | 초안 작성 (Phase 5) | MOZI 백엔드 |
 | 2026-05-15 | §2.6 사용자 입력 분류 정책 추가 — 복지 추천 외 입력은 모두 `recommendedWelfareIds: []` 약속 | MOZI 백엔드 |
 | 2026-05-15 | 챗봇 팀(학생 협업)을 위한 친절 풀이 보강 — 도입부 흐름도, 각 절 💡 용어·개념 풀이 추가 | MOZI 백엔드 |
-| 2026-05-17 | **USER_PROFILE_REDESIGN Step 7 wire format 변경** — profile 12→10 필드, `birthDate`→`age`, `sido`/`sigungu`→`sidoName`/`sigunguName`(한글), `incomeType`/`householdType` 한글 라벨, `isLivingAlone`/`isSingleParentGrandparent` 제거. 챗봇팀 안내서는 `docs/CHATBOT_MIGRATION_NOTES.md` 참조. | MOZI 백엔드 |
+| 2026-05-17 | **USER_PROFILE_REDESIGN Step 7 wire format 변경** — profile 12→10 필드, `birthDate`→`age`, `sido`/`sigungu`→`sidoName`/`sigunguName`(한글), `incomeType`/`householdType` 한글 라벨, `isLivingAlone`/`isSingleParentGrandparent` 제거. 챗봇팀 안내서는 `docs/archive/CHATBOT_MIGRATION_NOTES.md` 참조. | MOZI 백엔드 |
 
 향후 합의 사항이 추가될 때마다 §5와 본 표를 함께 갱신.

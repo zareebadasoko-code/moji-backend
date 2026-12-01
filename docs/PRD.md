@@ -93,7 +93,7 @@
 
 ### 7-1. 성능
 - **일반 조회 API**: 응답 시간 500ms 이내 목표 (p95)
-- **챗봇 연동 API**: 외부 서버 응답 포함 5초 이내 (timeout 8초)
+- **챗봇 연동 API**: 외부 서버 응답 포함 5초 이내 (timeout 기본 8초, 운영 20초)
 - **동시 접속자**: 시연 환경 기준 최대 30명 가정 (실 운영 X)
 
 ### 7-2. 보안
@@ -124,7 +124,7 @@
 
 #### 인터페이스 설계 (Step 7 본격 매핑 적용, 2026-05-17)
 
-> 자세한 wire format은 `docs/CHATBOT_API_CONTRACT.md` §2 참조. 변경 요약은 `docs/CHATBOT_MIGRATION_NOTES.md`.
+> 자세한 wire format은 `docs/CHATBOT_API_CONTRACT.md` §2 참조. 변경 요약은 `docs/archive/CHATBOT_MIGRATION_NOTES.md`.
 
 ```
 POST {CHATBOT_SERVER_URL}/chat

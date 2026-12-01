@@ -502,5 +502,5 @@ As-Is(초기 설계, 본 문서 §1) → To-Be(현재, §4-1) 핵심 변경:
 | 신규 API | 없음 | `GET /api/regions`, `GET /api/regions?sido={code}` |
 | 신규 에러 | 없음 | `INVALID_REGION_CODE` (400) |
 
-근거 문서: `docs/USER_PROFILE_REDESIGN_PLAN.md` (단계별 영향 조사 + 검증 기준).
+근거 문서: `docs/archive/USER_PROFILE_REDESIGN_PLAN.md` (단계별 영향 조사 + 검증 기준).
 

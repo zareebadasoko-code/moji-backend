@@ -1,192 +1,138 @@
 # MOZI 백엔드
 
-> 노인 맞춤형 통합 복지 안내 서비스의 **Spring Boot API 서버**.
-> 졸업 프로젝트 / 1인 풀스택 개발 / 시연용 임시 배포.
+노년층을 위한 AI 대화형 복지 추천 서비스 **MOZI**의 Spring Boot API 서버입니다.
+2026.03 ~ 06, 졸업 프로젝트, 5명 팀
 
-본 디렉터리는 `moji_project` 모노레포의 백엔드 하위 프로젝트다. 프론트엔드는 `../frontend_project/`에서 별도 개발 예정.
+복지 정보는 중앙부처와 지자체, 민간 기관, 서울시에 흩어져 있고 찾으려면 키워드와 조건을 알아야 해서 어르신이 쓰기 어렵습니다. MOZI에서는 말로 물으면 챗봇이 나이와 지역에 맞는 복지를 고르고, 백엔드가 지원 대상과 신청 방법을 함께 보여 줍니다.
 
----
+<p>
+  <img src="https://raw.githubusercontent.com/young77700/young77700/main/projects/images/mozi/screen-02-search.png" width="49%" alt="복지 찾기 화면" />
+  <img src="https://raw.githubusercontent.com/young77700/young77700/main/projects/images/mozi/screen-03-detail.png" width="49%" alt="복지 상세 화면" />
+</p>
 
-## 🚀 빠른 시작
+## 역할 분담
 
-### 1) 사전 요구사항
-
-| 항목 | 버전 |
+| 영역 | 담당 |
 |---|---|
-| Java | 21+ (Temurin 권장) |
-| MySQL | 8.0+ (로컬 또는 Docker) |
-| Gradle | Wrapper 포함 (`./gradlew`) |
+| 백엔드 API, DB 설계, 복지 데이터 적재 | 박호영 (이 저장소) |
+| AWS 인프라 (VPC, EC2, ALB, ACM, RDS, Amplify) | 박호영 |
+| 웹 프론트엔드 | 박호영 ([moji-frontend](https://github.com/zareebadasoko-code/moji-frontend)) |
+| RAG 챗봇 서버 (검색, 답변 생성) | 팀원 ([팀 저장소](https://github.com/zareebadasoko/MOZI)) |
 
-### 2) DB 준비
+**개발 방식**: PRD, ERD, API 명세, 에러 코드 문서를 먼저 쓰고 Phase 단위 기능 브랜치로 구현했습니다. 설계안과 코드 초안 작성에 Claude Code를 활용했고, 설계안 검토와 결정, 테스트와 배포 검증은 직접 했습니다.
 
-```sql
-CREATE DATABASE mozi_dev DEFAULT CHARACTER SET utf8mb4;
-CREATE USER 'mozi'@'localhost' IDENTIFIED BY '<password>';
-GRANT ALL PRIVILEGES ON mozi_dev.* TO 'mozi'@'localhost';
+## 규모와 기술
+
+- API 16개 (+ 헬스체크), 테이블 12개, 복지 데이터 1,465건 적재 (4개 출처)
+- Java 21, Spring Boot 3.5, Spring Security, JWT, Spring Data JPA, MySQL 8, Springdoc(OpenAPI)
+- 테스트: JUnit 5, Mockito, MockMvc
+- 배포: AWS EC2 (systemd), ALB + ACM, RDS, Amplify. 졸업 시연 후 리소스 정리
+
+## 시스템 구성
+
+```mermaid
+flowchart LR
+  U["사용자"] --> F["React<br>(Amplify)"]
+  F -- "HTTPS, JWT" --> ALB["ALB<br>ACM 인증서"]
+  subgraph VPC
+    ALB --> S["Spring Boot<br>(EC2)"]
+    S --> DB[("MySQL 8<br>RDS, 프라이빗 서브넷")]
+  end
+  S -- "질문 + 사용자 정보" --> C["챗봇 서버<br>(팀원)"]
+  C -- "답변 + 추천 복지 ID" --> S
 ```
 
-### 3) `application-local.yml` 작성 (gitignore 대상)
+- RDS는 인터넷 경로가 없는 라우팅 테이블로 분리하고, 보안 그룹은 EC2에서 오는 3306 연결만 허용
+- ALB에서 ACM 인증서로 HTTPS를 처리하고 HTTP 요청은 HTTPS로 리다이렉트
 
-`src/main/resources/application-local.yml`을 직접 생성:
+## 주요 설계
 
-```yaml
-spring:
-  datasource:
-    url: jdbc:mysql://localhost:3306/mozi_dev?serverTimezone=UTC
-    username: mozi
-    password: <password>
+### 출처마다 다른 복지 데이터: JPA JOINED 상속
+4개 출처는 컬럼이 서로 다른데 검색은 출처 구분 없이 한 번에 해야 합니다.
+- SINGLE_TABLE은 출처별 컬럼 대부분이 NULL이 되고, TABLE_PER_CLASS는 전체 검색이 UNION으로 나뉘어 JOINED를 선택 ([ERD_REQUIREMENTS](docs/ERD_REQUIREMENTS.md))
+- 공통 컬럼은 `welfare_common`, 출처별 컬럼은 자식 테이블 4개. 지역 조건은 `cb.treat()`로 지자체 컬럼에 적용
+- 감수한 비용: 부모 기준 목록 조회도 Hibernate가 자식 테이블 4개를 LEFT JOIN
 
-mozi:
-  seed:
-    enabled: true  # 첫 부팅 시 시드 적재
-  jwt:
-    secret: <충분히-긴-랜덤-문자열-256bit-이상>
-  chatbot:
-    mock-enabled: true  # 챗봇 서버 없이 단독 시연 모드
-```
+### 챗봇 연동: 계약서와 실패 응답 먼저
+챗봇 서버는 팀원이 같은 기간에 개발해서 [API 계약서](docs/CHATBOT_API_CONTRACT.md)를 먼저 정하고 `ChatbotClient` 인터페이스 뒤에 Mock과 실제 구현을 두었습니다. `mozi.chatbot.mock-enabled` 설정 하나로 바꿉니다.
+- 챗봇은 추천 복지 ID만 반환하고, 복지 카드와 북마크 여부는 백엔드가 DB에서 한 번에 조회
+- 외부 장애는 원인별로 구분: 타임아웃 504 `CHATBOT_TIMEOUT`, 연결 실패와 5xx 503 `CHATBOT_UNAVAILABLE`, 형식 위반 502 `CHATBOT_INVALID_RESPONSE`
+- 타임아웃은 기본 8초, 운영은 챗봇 응답 7~11초에 맞춰 20초
 
-> ⚠️ 본 파일은 **반드시 gitignore**. 비밀 정보가 들어간다.
+### 인증: JWT + Refresh Token Rotation
+- Refresh Token은 원문이 아니라 해시만 DB에 저장
+- 재발급 때 기존 토큰을 지우고 새 쌍을 발급해 같은 토큰의 재사용을 차단
+- 로그아웃, 비밀번호 변경, 탈퇴 때 해당 사용자의 토큰을 모두 삭제
 
-### 4) 부팅
+## API
+
+| 영역 | 엔드포인트 |
+|---|---|
+| 인증 | `POST /api/auth/signup`, `/login`, `/refresh`, `/logout` |
+| 내 정보 | `GET /api/users/me/profile`, `PUT /api/users/me/profile`, `PUT /api/users/me/password`, `DELETE /api/users/me` |
+| 복지 | `GET /api/welfares` (검색), `GET /api/welfares/{id}` |
+| 북마크 | `GET /api/bookmarks`, `POST /api/bookmarks/{welfareId}`, `DELETE /api/bookmarks/{welfareId}` |
+| 분류, 지역 | `GET /api/categories`, `GET /api/regions` |
+| 챗봇 | `POST /api/chat` |
+
+자세한 요청과 응답은 [API 명세](docs/API_SPEC.md), 에러 코드는 [ERROR_CODES](docs/ERROR_CODES.md), 실행 중에는 Swagger UI(`/swagger-ui.html`)에서 볼 수 있습니다.
+
+## 실행 방법
+
+**필요한 것**: Java 21, MySQL 8.0
+
+1. DB 만들기
+   ```sql
+   CREATE DATABASE mozi_dev DEFAULT CHARACTER SET utf8mb4;
+   CREATE USER 'mozi'@'localhost' IDENTIFIED BY '<password>';
+   GRANT ALL PRIVILEGES ON mozi_dev.* TO 'mozi'@'localhost';
+   ```
+2. 로컬 설정 파일 만들기 (gitignore 대상)
+   ```bash
+   cp src/main/resources/application-local.yml.example src/main/resources/application-local.yml
+   ```
+   DB 계정, JWT secret을 채웁니다. `mozi.seed.enabled: true`면 첫 실행 때 복지 데이터와 시연용 사용자를 적재하고, `mozi.chatbot.mock-enabled: true`면 챗봇 서버 없이 실행됩니다.
+3. 실행
+   ```bash
+   ./gradlew bootRun
+   ```
+   - API: http://localhost:8080
+   - Swagger UI: http://localhost:8080/swagger-ui.html
+   - 헬스체크: http://localhost:8080/api/health
+
+## 테스트
 
 ```bash
-./gradlew bootRun
-```
-
-성공 시:
-- API: http://localhost:8080
-- Swagger UI: http://localhost:8080/swagger-ui.html
-- OpenAPI JSON: http://localhost:8080/v3/api-docs
-- 헬스체크: http://localhost:8080/api/health
-
----
-
-## 📁 디렉터리 구조
-
-```
-backend_project/
-├── src/
-│   ├── main/java/com/mozi/backend/
-│   │   ├── domain/        # user, welfare, bookmark, category, chat
-│   │   ├── global/        # config, security, exception, common
-│   │   └── BackendApplication.java
-│   └── main/resources/
-│       ├── application.yml         # 공통 (비밀 정보 X)
-│       ├── application-local.yml   # 로컬용 (gitignore)
-│       └── application-mock.yml    # 챗봇 Mock 모드
-├── src/test/java/...    # 단위/통합 테스트
-├── seed-data/           # 복지 크롤링 시드 (수정 금지)
-├── docs/                # 명세서
-├── build.gradle
-├── CLAUDE.md            # Claude Code 작업용 컨벤션
-└── README.md            # 본 문서
-```
-
----
-
-## 📚 문서
-
-| 문서 | 용도 |
-|---|---|
-| [docs/PRD.md](docs/PRD.md) | 제품 명세 |
-| [docs/USER_FLOW.md](docs/USER_FLOW.md) | 사용자 시나리오 |
-| [docs/ERD_REQUIREMENTS.md](docs/ERD_REQUIREMENTS.md) | DB 설계 요구사항 |
-| [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) | 단계별 실행 계획 (Phase 0~7) |
-| [docs/API_SPEC.md](docs/API_SPEC.md) | **확정 API 명세** (16 엔드포인트) |
-| [docs/ERROR_CODES.md](docs/ERROR_CODES.md) | 에러 코드 + 프론트 노출 정책 |
-| [docs/FRONTEND_INTEGRATION_GUIDE.md](docs/FRONTEND_INTEGRATION_GUIDE.md) | **프론트 작업의 출발점** |
-| [docs/CHATBOT_API_CONTRACT.md](docs/CHATBOT_API_CONTRACT.md) | 챗봇 서버 ↔ MOZI 백엔드 외부 계약서 |
-| [docs/CATEGORY_REFERENCE.md](docs/CATEGORY_REFERENCE.md) | 카테고리 코드 마스터 |
-
----
-
-## 🧪 테스트
-
-```bash
-# 전체
 ./gradlew test
-
-# 특정 클래스
-./gradlew test --tests "com.mozi.backend.global.config.CorsIntegrationTest"
 ```
 
-빌드 + 테스트:
-```bash
-./gradlew build
-```
+통합 테스트는 `application-local.yml`의 MySQL을 사용합니다.
 
----
+## 문서
 
-## 🛠️ 자주 쓰는 명령어
-
-| 목적 | 명령 |
+| 문서 | 내용 |
 |---|---|
-| 부팅 | `./gradlew bootRun` |
-| 빌드 | `./gradlew build` |
-| 테스트 | `./gradlew test` |
-| 빌드 청소 | `./gradlew clean` |
-| 의존성 확인 | `./gradlew dependencies` |
+| [PRD](docs/PRD.md) | 제품 명세 |
+| [USER_FLOW](docs/USER_FLOW.md) | 사용자 시나리오 |
+| [ERD_REQUIREMENTS](docs/ERD_REQUIREMENTS.md) | DB 설계와 상속 전략 결정 |
+| [EXECUTION_PLAN](docs/EXECUTION_PLAN.md) | 단계별 실행 계획과 진행 기록 (Phase 0~7) |
+| [API_SPEC](docs/API_SPEC.md) | 확정 API 명세 |
+| [ERROR_CODES](docs/ERROR_CODES.md) | 에러 코드와 프론트 처리 방식 |
+| [CHATBOT_API_CONTRACT](docs/CHATBOT_API_CONTRACT.md) | 챗봇 서버와의 API 계약서 |
+| [FRONTEND_INTEGRATION_GUIDE](docs/FRONTEND_INTEGRATION_GUIDE.md) | 프론트엔드 연동 가이드 |
+| [CATEGORY_REFERENCE](docs/CATEGORY_REFERENCE.md) | 카테고리 코드 목록 |
+| [archive/](docs/archive/) | 초안과 작업 메모 (API 명세 초안, 프로필 재설계 계획 등) |
 
----
+## 디렉터리 구조
 
-## 🔌 외부 시스템
-
-### 챗봇 서버 (LLM + RAG)
-- 별도 팀이 개발 중. MOZI 백엔드는 **브릿지**로 동작.
-- 챗봇 서버 미준비 시 `mozi.chatbot.mock-enabled: true`로 단독 시연 가능.
-- 외부 API 계약: [docs/CHATBOT_API_CONTRACT.md](docs/CHATBOT_API_CONTRACT.md)
-
-### MySQL
-- 로컬 개발은 단일 인스턴스. 시연 배포 시 RDS 검토 (Phase 7).
-
----
-
-## 🔐 환경 변수 / 비밀 관리
-
-| 키 | 용도 | 위치 |
-|---|---|---|
-| `spring.datasource.url` | DB 접속 | `application-local.yml` |
-| `spring.datasource.username` | DB 사용자 | 동상 |
-| `spring.datasource.password` | DB 비밀번호 | 동상 |
-| `mozi.jwt.secret` | JWT 서명 키 (256bit+) | 동상 또는 env `MOZI_JWT_SECRET` |
-| `mozi.chatbot.api-key` | 챗봇 서버 API Key | env `CHATBOT_API_KEY` |
-| `mozi.chatbot.base-url` | 챗봇 서버 URL | env `CHATBOT_BASE_URL` |
-
-**원칙**: 비밀 정보는 코드/yml에 하드코딩 금지. `application-local.yml` 또는 환경 변수만 사용.
-
----
-
-## 📌 진행 현황 (Phase 0~7)
-
-상세는 [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) 참조.
-
-| Phase | 상태 | 비고 |
-|---|---|---|
-| 0. 사전 설계 | ✅ | |
-| 1. 기초 세팅 | ✅ | |
-| 2. ERD/엔티티 | ✅ | 시드 1,465 row + 가짜 사용자 7명 |
-| 3. 인증/인가 | ✅ | JWT + Refresh Token Rotation |
-| 4. 핵심 비즈니스 | ✅ | User/Welfare/Bookmark/Category — 10 엔드포인트 |
-| 5. 챗봇 브릿지 | ✅ | Mock 우선 + 외부 계약서 작성 |
-| 6. 문서화/연계 | ✅ | Swagger UI + 4종 문서 |
-| 7. AWS 배포 | ⏳ | 백엔드·프론트 완성 후 |
-
----
-
-## 🤝 컨벤션
-
-작업 시 [CLAUDE.md](CLAUDE.md) 참조. 핵심:
-- 응답: `ApiResponse<T>` 통일
-- 예외: `BusinessException` 상속 + `@RestControllerAdvice` 전역 처리
-- 엔티티: API 응답 직접 노출 금지 → 항상 DTO
-- 커밋: Conventional Commits (`feat:`, `fix:`, `docs:` 등)
-- 브랜치: `main` 직접 푸시 금지 → `feature/*`
-
----
-
-## 📞 참고
-
-- Spring Boot 3.5.14 / Java 21 / Spring Data JPA / Spring Security
-- JWT: `io.jsonwebtoken:jjwt 0.12.6`
-- API 문서 자동화: `org.springdoc:springdoc-openapi 2.8.6`
-- MySQL Driver: `com.mysql:mysql-connector-j`
+```
+src/main/java/com/mozi/backend/
+├── domain/      # user, welfare, bookmark, category, region, chat
+└── global/      # config, security, exception, common, seed
+src/main/resources/
+├── application.yml               # 공통 설정 (비밀 정보 없음)
+├── application-local.yml.example # 로컬 설정 예시
+└── application-mock.yml          # 챗봇 Mock 모드
+seed-data/                         # 복지 크롤링 원본 (적재용)
+docs/                              # 명세서
+```
